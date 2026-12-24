@@ -1,4 +1,4 @@
-const CACHE = "lumi-baby-0.2.0";
+const CACHE = "lumi-baby-0.3.0";
 const CORE = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest", "./assets/icon.svg"];
 
 self.addEventListener("install", event => {
