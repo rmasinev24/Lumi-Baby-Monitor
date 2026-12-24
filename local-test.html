@@ -1,0 +1,61 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumi Local WebRTC Test</title>
+<style>
+body{font:16px system-ui;background:#f4f1fa;color:#292638;padding:20px}
+button,textarea{width:100%;padding:14px;margin:8px 0;border-radius:12px;border:1px solid #ccc}
+button{background:#8876c5;color:white;border:0;font-weight:700}
+textarea{height:130px;box-sizing:border-box}
+video{width:100%;background:#222;border-radius:14px}
+</style>
+</head>
+<body>
+<h2>Lumi Local Test</h2>
+<p id="status">Ожидание запуска</p>
+<video id="video" autoplay playsinline muted></video>
+<button id="start">1. Запустить камеру</button>
+<button id="offer">2. Создать предложение</button>
+<textarea id="data" placeholder="SDP / ICE данные"></textarea>
+<button id="apply">3. Применить данные второго телефона</button>
+<script>
+const $=id=>document.getElementById(id);
+let pc,stream;
+
+async function init(){
+  pc=new RTCPeerConnection({
+    iceServers:[{urls:"stun:stun.l.google.com:19302"}]
+  });
+  pc.onicecandidate=()=>{};
+  pc.onconnectionstatechange=()=>{
+    $("status").textContent="Соединение: "+pc.connectionState;
+  };
+  pc.ontrack=e=>{
+    $("video").srcObject=e.streams[0];
+  };
+  stream=await navigator.mediaDevices.getUserMedia({
+    video:true,audio:true
+  });
+  stream.getTracks().forEach(t=>pc.addTrack(t,stream));
+  $("video").srcObject=stream;
+  $("status").textContent="Камера запущена";
+}
+$("start").onclick=init;
+
+$("offer").onclick=async()=>{
+  const offer=await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  $("data").value=JSON.stringify(pc.localDescription);
+};
+
+$("apply").onclick=async()=>{
+  const desc=JSON.parse($("data").value);
+  await pc.setRemoteDescription(desc);
+  $("status").textContent="Данные применены";
+};
+</script>
+</body>
+</html>
