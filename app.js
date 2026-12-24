@@ -73,12 +73,29 @@
       $("connectBtn").disabled=true;$("connectMessage").textContent="Подключаемся…";
       if(state.peer)state.peer.destroy();
       state.peer=createPeer();
-      state.peer.on("open",()=>{
-        const conn=state.peer.connect(id,{reliable:true});
-        conn.on("open",()=>{state.cameraConn=conn;$("connectMessage").textContent="Устройство найдено, ожидаем видеопоток…";logEvent("Найдено устройство-камера");});
-        conn.on("error",err=>{console.error(err);$("connectBtn").disabled=false;toast("Не удалось связаться с камерой");});
-        state.peer.on("call",call=>{call.answer();attachCall(call);});
-      });
+      // Сначала регистрируем обработчик видеозвонка
+state.peer.on("call",call=>{
+  call.answer();
+  attachCall(call);
+});
+
+state.peer.on("open",()=>{
+  const conn=state.peer.connect(id,{reliable:true});
+
+  conn.on("open",()=>{
+    state.cameraConn=conn;
+    $("connectMessage").textContent="Устройство найдено, ожидаем видеопоток…";
+    logEvent("Найдено устройство-камера");
+  });
+
+  conn.on("error",err=>{
+    console.error("PeerJS DataConnection:",err);
+    $("connectBtn").disabled=false;
+    $("connectMessage").textContent="Ошибка: "+(err.type||err.message);
+    toast("Ошибка связи: "+(err.type||"unknown"));
+    logEvent("Ошибка DataConnection: "+(err.type||err.message));
+  });
+});
       state.peer.on("error",err=>{console.error(err);$("connectBtn").disabled=false;$("connectMessage").textContent="Не удалось подключиться: "+err.type;toast("Ошибка подключения");});
       state.peer.on("disconnected",()=>{status("parentStatus","Соединение потеряно",false);$("connectionQuality").textContent="Нет соединения";});
     }catch(e){$("connectBtn").disabled=false;toast("Ошибка: "+e.message);}
