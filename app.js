@@ -20,7 +20,27 @@
   $("connectBtn").onclick=connectToCamera;
   $("talkBtn").onclick=toggleTalk;
   function showPlaceholder(which,show){$(which).classList.toggle("hidden",!show);}
-  function peerOptions(){return {debug:1,config:{iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]}};}
+  function peerOptions(){
+  return {
+    debug: 1,
+    config: {
+      iceServers: [
+        {
+          urls: "stun:stun.l.google.com:19302"
+        },
+        {
+          urls: [
+            "turn:eu-0.turn.peerjs.com:3478",
+            "turn:us-0.turn.peerjs.com:3478"
+          ],
+          username: "peerjs",
+          credential: "peerjsp"
+        }
+      ],
+      sdpSemantics: "unified-plan"
+    }
+  };
+}
   function createPeer(id){return new Peer(id||undefined,peerOptions());}
   async function startCamera(){
     if(!navigator.mediaDevices?.getUserMedia){toast("Откройте сайт по HTTPS и разрешите доступ к камере");return;}
