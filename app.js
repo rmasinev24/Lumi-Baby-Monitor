@@ -1,456 +1,582 @@
 (() => {
+  "use strict";
   const $ = id => document.getElementById(id);
+
+  // После запуска backend укажите здесь его HTTPS-адрес.
+  // Пример: https://baby-signal.example.com
+  const SIGNALING_SERVER_URL = window.LUMI_SIGNALING_URL || "https://YOUR-SIGNALING-SERVER.example";
+
   const state = {
-    mode:"parent", peer:null, localStream:null, remoteStream:null,
-    mediaCall:null, talkCall:null, talkStream:null, connected:false,
-    muted:false, night:false, soundCtx:null, soundAnalyser:null,
-    soundRAF:null, motionTimer:null, startAt:null, elapsedTimer:null,
-    peerId:null, calls:[], monitorAudioContext:null, monitorAudioStream:null,
-    callTimeout:null
+    mode: "parent", socket: null, pc: null, localStream: null,
+    remoteStream: null, roomCode: "", role: "", connected: false,
+    muted: false, night: false, talkStream: null, talkSender: null,
+    pendingCandidates: [], soundCtx: null, soundAnalyser: null,
+    soundRAF: null, motionTimer: null, elapsedTimer: null,
+    startedAt: null, callTimer: null, cameraStarting: false
   };
 
-  const toast = msg => {
-    const el=$("toast"); el.textContent=msg; el.classList.add("show");
-    clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove("show"),2800);
+  const toast = message => {
+    const el = $("toast");
+    if (!el) return;
+    el.textContent = message;
+    el.classList.add("show");
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => el.classList.remove("show"), 3000);
   };
-  const logEvent = msg => {
-    const list=$("eventsList");
-    const empty=list.querySelector(".empty-event");
-    if(empty) empty.remove();
-    const item=document.createElement("div"); item.className="event-item";
-    const dot=document.createElement("i"); dot.className="event-dot";
-    const body=document.createElement("div"); body.textContent=msg;
-    const time=document.createElement("small");
-    time.textContent=new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"});
-    body.appendChild(time); item.append(dot,body); list.prepend(item);
-    while(list.children.length>8) list.lastChild.remove();
-  };
-  const status = (id,text,online=false) => {
-    const el=$(id); el.innerHTML="<i></i>"+text; el.classList.toggle("online",online);
-  };
-  const setMode = mode => {
-    state.mode=mode;
-    document.querySelectorAll(".mode-tab").forEach(b=>b.classList.toggle("active",b.dataset.mode===mode));
-    $("parentPanel").classList.toggle("active",mode==="parent");
-    $("cameraPanel").classList.toggle("active",mode==="camera");
-  };
-  document.querySelectorAll(".mode-tab").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.mode)));
-  $("themeBtn").onclick=()=>{
+
+  function logEvent(message) {
+    const list = $("eventsList");
+    if (!list) return;
+    list.querySelector(".empty-event")?.remove();
+    const item = document.createElement("div");
+    item.className = "event-item";
+    const dot = document.createElement("i");
+    dot.className = "event-dot";
+    const body = document.createElement("div");
+    body.textContent = message;
+    const time = document.createElement("small");
+    time.textContent = new Date().toLocaleTimeString("ru-RU", {hour:"2-digit", minute:"2-digit"});
+    body.appendChild(time);
+    item.append(dot, body);
+    list.prepend(item);
+    while (list.children.length > 8) list.lastChild.remove();
+  }
+
+  function setStatus(id, message, online = false) {
+    const el = $(id);
+    if (!el) return;
+    el.innerHTML = "<i></i>" + message;
+    el.classList.toggle("online", online);
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    document.querySelectorAll(".mode-tab").forEach(button =>
+      button.classList.toggle("active", button.dataset.mode === mode)
+    );
+    $("parentPanel").classList.toggle("active", mode === "parent");
+    $("cameraPanel").classList.toggle("active", mode === "camera");
+  }
+
+  document.querySelectorAll(".mode-tab").forEach(button =>
+    button.addEventListener("click", () => setMode(button.dataset.mode))
+  );
+
+  $("themeBtn").onclick = () => {
     document.body.classList.toggle("dark");
-    $("themeBtn").textContent=document.body.classList.contains("dark")?"☾":"☼";
+    $("themeBtn").textContent = document.body.classList.contains("dark") ? "☾" : "☼";
   };
-  $("nightBtn").onclick=()=>{
-    state.night=!state.night; document.body.classList.toggle("dark",state.night);
-    $("nightBtn").classList.toggle("active",state.night);
-    $("nightBtn").querySelector("small").textContent=state.night?"Включён":"Мягкий экран";
+  $("nightBtn").onclick = () => {
+    state.night = !state.night;
+    document.body.classList.toggle("dark", state.night);
+    $("nightBtn").classList.toggle("active", state.night);
+    $("nightBtn").querySelector("small").textContent = state.night ? "Включён" : "Мягкий экран";
   };
-  $("soundBtn").onclick=()=>{
-    state.muted=!state.muted; $("remoteVideo").muted=state.muted;
-    $("soundBtn").classList.toggle("active",!state.muted);
-    $("soundBtn").querySelector("small").textContent=state.muted?"Выключен":"Включён";
+  $("soundBtn").onclick = () => {
+    state.muted = !state.muted;
+    $("remoteVideo").muted = state.muted;
+    $("soundBtn").classList.toggle("active", !state.muted);
+    $("soundBtn").querySelector("small").textContent = state.muted ? "Выключен" : "Включён";
   };
-  $("fullscreenBtn").onclick=()=>{
-    const v=$("remoteVideo");
-    if(v.requestFullscreen) v.requestFullscreen();
-    else if(v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+  $("fullscreenBtn").onclick = () => {
+    const video = $("remoteVideo");
+    if (video.requestFullscreen) video.requestFullscreen();
+    else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
   };
-  $("clearEventsBtn").onclick=()=>{$("eventsList").innerHTML='<div class="empty-event">История очищена.</div>';};
-  $("stopCameraBtn").onclick=stopCamera;
-  $("startCameraBtn").onclick=startCamera;
-  $("copyCodeBtn").onclick=async()=>{
-    try{await navigator.clipboard.writeText(state.peerId||"");toast("Код скопирован");}
-    catch(e){toast("Не удалось скопировать код");}
+  $("clearEventsBtn").onclick = () => {
+    $("eventsList").innerHTML = '<div class="empty-event">История очищена.</div>';
   };
-  $("showQrBtn").onclick=showQr;
-  $("closeQrBtn").onclick=()=>$("qrModal").classList.add("hidden");
-  $("qrModal").addEventListener("click",e=>{if(e.target===$("qrModal")) $("qrModal").classList.add("hidden");});
-  $("connectBtn").onclick=connectToCamera;
-  $("talkBtn").onclick=toggleTalk;
+  $("startCameraBtn").onclick = startCamera;
+  $("stopCameraBtn").onclick = stopCamera;
+  $("connectBtn").onclick = connectToCamera;
+  $("talkBtn").onclick = toggleTalk;
+  $("copyCodeBtn").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(state.roomCode);
+      toast("Код скопирован");
+    } catch {
+      $("myPeerId").focus?.();
+      toast("Не удалось скопировать код");
+    }
+  };
+  $("showQrBtn").onclick = showQr;
+  $("closeQrBtn").onclick = () => $("qrModal").classList.add("hidden");
+  $("qrModal").addEventListener("click", event => {
+    if (event.target === $("qrModal")) $("qrModal").classList.add("hidden");
+  });
 
-  function showPlaceholder(which,show){$(which).classList.toggle("hidden",!show);}
+  function signalingUrl() {
+    if (!SIGNALING_SERVER_URL || SIGNALING_SERVER_URL.includes("YOUR-SIGNALING-SERVER")) {
+      throw new Error("Сначала укажите HTTPS-адрес сигнализационного сервера в app.js");
+    }
+    return SIGNALING_SERVER_URL.replace(/\/+$/, "");
+  }
 
-  function peerOptions(){
-    return {
-      debug:1,
-      config:{
-        iceServers:[
-          {urls:"stun:stun.l.google.com:19302"},
-          {
-            urls:["turn:eu-0.turn.peerjs.com:3478","turn:us-0.turn.peerjs.com:3478"],
-            username:"peerjs",
-            credential:"peerjsp"
-          }
-        ],
-        sdpSemantics:"unified-plan"
+  async function fetchIceServers() {
+    try {
+      const response = await fetch(signalingUrl() + "/config", {cache:"no-store"});
+      if (!response.ok) throw new Error("Config HTTP " + response.status);
+      const config = await response.json();
+      if (Array.isArray(config.iceServers) && config.iceServers.length) return config.iceServers;
+    } catch (error) {
+      console.warn("Не удалось получить ICE config, используем STUN:", error);
+    }
+    return [{urls:"stun:stun.l.google.com:19302"}];
+  }
+
+  function createSocket() {
+    if (!window.io) throw new Error("Не загружена библиотека Socket.IO");
+    return window.io(signalingUrl(), {
+      transports: ["websocket", "polling"],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+      timeout: 15000
+    });
+  }
+
+  function createPeerConnection(iceServers) {
+    const pc = new RTCPeerConnection({
+      iceServers,
+      bundlePolicy: "max-bundle",
+      rtcpMuxPolicy: "require"
+    });
+    state.pc = pc;
+    state.pendingCandidates = [];
+
+    pc.onicecandidate = event => {
+      if (event.candidate && state.socket?.connected) {
+        state.socket.emit("signal:ice-candidate", {
+          roomCode: state.roomCode,
+          candidate: event.candidate.toJSON()
+        });
       }
     };
-  }
-  function createPeer(id){return new Peer(id||undefined,peerOptions());}
 
-  async function startCamera(){
-    if(!navigator.mediaDevices?.getUserMedia){
-      toast("Откройте сайт по HTTPS и разрешите доступ к камере"); return;
-    }
-    try{
-      $("startCameraBtn").disabled=true;
-      state.localStream=await navigator.mediaDevices.getUserMedia({
-        video:{facingMode:"environment",width:{ideal:1280},height:{ideal:720}},
-        audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}
-      });
-      $("localVideo").srcObject=state.localStream;
-      showPlaceholder("cameraPlaceholder",false);
-      state.peer=createPeer();
-
-      state.peer.on("call",call=>{
-        const kind=call.metadata&&call.metadata.kind;
-        if(kind==="monitor"){
-          logEvent("Получен запрос видеомонитора");
-          call.answer(state.localStream);
-          state.calls.push(call);
-          call.on("error",err=>{
-            console.error("Camera monitor call:",err);
-            logEvent("Ошибка видеосвязи: "+(err.type||err.message||"unknown"));
-          });
-          call.on("close",()=>{state.connected=false;logEvent("Видеосоединение закрыто");});
-          return;
-        }
-        if(kind==="talkback"){
-          logEvent("Получен запрос обратной связи");
-          call.answer();
-          state.calls.push(call);
-          call.on("stream",stream=>{
-            let audio=$("talkAudio");
-            if(!audio){
-              audio=document.createElement("audio"); audio.autoplay=true;
-              audio.playsInline=true; audio.id="talkAudio"; document.body.appendChild(audio);
-            }
-            audio.srcObject=stream; audio.play().catch(()=>{});
-            logEvent("Подключён обратный звук");
-          });
-          call.on("close",()=>{
-            const a=$("talkAudio");
-            if(a){a.pause();a.srcObject=null;a.remove();}
-          });
-          call.on("error",err=>{
-            console.error("Talkback call:",err);
-            logEvent("Ошибка обратного звука: "+(err.type||err.message||"unknown"));
-          });
-          return;
-        }
-        call.answer();
-        call.on("stream",stream=>{
-          let audio=$("talkAudio");
-          if(!audio){
-            audio=document.createElement("audio");audio.autoplay=true;
-            audio.playsInline=true;audio.id="talkAudio";document.body.appendChild(audio);
-          }
-          audio.srcObject=stream;audio.play().catch(()=>{});
-        });
-      });
-
-      state.peer.on("open",id=>{
-        state.peerId=id; $("myPeerId").textContent=id;
-        $("copyCodeBtn").disabled=false; $("showQrBtn").disabled=false;
-        status("cameraStatus","Камера активна",true);
-        toast("Камера готова к подключению"); logEvent("Камера запущена");
-      });
-      state.peer.on("error",err=>{
-        console.error("Camera PeerJS error:",err);
-        toast("Ошибка соединения: "+(err.type||"unknown"));
-        logEvent("Ошибка PeerJS камеры: "+(err.type||err.message||"unknown"));
-      });
-      state.peer.on("disconnected",()=>{
-        status("cameraStatus","Переподключение…",false);
-        try{state.peer.reconnect();}catch(e){console.error("Peer reconnect:",e);}
-      });
-
-      $("stopCameraBtn").disabled=false;
-      startSoundMeter(state.localStream,"camera");
-      startMotionMeter($("localVideo"));
-    }catch(err){
-      $("startCameraBtn").disabled=false;
-      toast(err.name==="NotAllowedError"?"Нет доступа к камере или микрофону":"Не удалось запустить камеру");
-      console.error(err);
-    }
-  }
-
-  function stopCamera(){
-    state.calls.forEach(call=>{try{call.close();}catch(e){}});
-    state.calls=[];
-    if(state.localStream) state.localStream.getTracks().forEach(t=>t.stop());
-    if(state.peer) state.peer.destroy();
-    state.localStream=null; state.peer=null; state.peerId=null;
-    $("localVideo").srcObject=null; showPlaceholder("cameraPlaceholder",true);
-    $("myPeerId").textContent="Сначала запустите камеру";
-    $("copyCodeBtn").disabled=true; $("showQrBtn").disabled=true;
-    $("startCameraBtn").disabled=false; $("stopCameraBtn").disabled=true;
-    status("cameraStatus","Не запущена",false);
-    stopMeters(); logEvent("Камера остановлена");
-  }
-
-  function createSilentAudioStream(){
-    const AudioCtx=window.AudioContext||window.webkitAudioContext;
-    if(!AudioCtx) throw new Error("Web Audio API недоступен");
-    const ctx=new AudioCtx();
-    const oscillator=ctx.createOscillator();
-    const gain=ctx.createGain();
-    const destination=ctx.createMediaStreamDestination();
-    gain.gain.value=0;
-    oscillator.connect(gain); gain.connect(destination); oscillator.start();
-    state.monitorAudioContext=ctx; state.monitorAudioStream=destination.stream;
-    return destination.stream;
-  }
-  function stopMonitorAudio(){
-    if(state.monitorAudioStream) state.monitorAudioStream.getTracks().forEach(t=>t.stop());
-    if(state.monitorAudioContext){state.monitorAudioContext.close().catch(()=>{});state.monitorAudioContext=null;}
-    state.monitorAudioStream=null;
-  }
-
-  async function connectToCamera(){
-    const id=$("peerCode").value.trim();
-    if(!id){toast("Введите код камеры");return;}
-    if(!window.Peer){toast("Не загрузилась библиотека соединения");return;}
-    try{
-      $("connectBtn").disabled=true;
-      $("connectMessage").textContent="Подключаемся к серверу…";
-      state.connected=false;
-      clearTimeout(state.callTimeout);
-      if(state.peer) state.peer.destroy();
-      stopMonitorAudio();
-      state.peer=createPeer();
-
-      state.peer.on("call",call=>{
-        if(call.metadata&&call.metadata.kind==="talkback"){
-          call.answer();
-          call.on("stream",stream=>{
-            let audio=$("parentTalkAudio");
-            if(!audio){
-              audio=document.createElement("audio");audio.id="parentTalkAudio";
-              audio.autoplay=true;audio.playsInline=true;document.body.appendChild(audio);
-            }
-            audio.srcObject=stream;audio.play().catch(()=>{});
-          });
-          return;
-        }
-        call.answer();
-        attachCall(call);
-      });
-
-      state.peer.on("open",()=>{
-        $("connectMessage").textContent="Сервер найден. Запрашиваем видеопоток…";
-        const offerStream=createMonitorOfferStream();
-        const call=state.peer.call(id,offerStream,{metadata:{kind:"monitor",version:"0.1.3"}});
-        if(!call) throw new Error("PeerJS не создал MediaConnection");
-        state.mediaCall=call;
-        attachCall(call);
-        state.callTimeout=setTimeout(()=>{
-          if(!state.connected){
-            $("connectBtn").disabled=false;
-            $("connectMessage").textContent="Нет видеопотока. Проверьте камеру и сеть.";
-            toast("Камера не ответила за 25 секунд");
-            logEvent("Тайм-аут ожидания видеопотока");
-            try{call.close();}catch(e){}
-            stopMonitorAudio();
-          }
-        },25000);
-      });
-
-      state.peer.on("error",err=>{
-        console.error("Parent PeerJS error:",err);
-        $("connectBtn").disabled=false;
-        const reason=err.type||err.message||"unknown";
-        $("connectMessage").textContent="Ошибка PeerJS: "+reason;
-        toast("Ошибка подключения: "+reason);
-        logEvent("Ошибка PeerJS родителя: "+reason);
-      });
-      state.peer.on("disconnected",()=>{
-        status("parentStatus","Потеряна связь с сервером",false);
-        $("connectionQuality").textContent="Нет соединения с PeerJS";
-        $("connectBtn").disabled=false;
-        logEvent("Потеряно соединение с сервером сигнализации");
-      });
-    }catch(e){
-      $("connectBtn").disabled=false;
-      $("connectMessage").textContent="Ошибка: "+e.message;
-      toast("Ошибка: "+e.message); stopMonitorAudio();
-    }
-  }
-
-  function attachCall(call){
-    state.mediaCall=call;
-    call.on("stream",stream=>{
-      clearTimeout(state.callTimeout);
-      state.remoteStream=stream;
-      $("remoteVideo").srcObject=stream;
-      $("remoteVideo").muted=state.muted;
-      showPlaceholder("videoPlaceholder",false);
-      status("parentStatus","Подключено",true);
-      $("liveLabel").textContent="LIVE";
-      $("connectionQuality").textContent="Видеопоток активен";
-      $("connectMessage").textContent="Камера подключена.";
-      state.connected=true; state.startAt=Date.now();
-      startElapsed(); startSoundMeter(stream,"parent");
-      startMotionMeter($("remoteVideo"));
-      logEvent("Камера Мирославы подключена");
-      $("connectBtn").disabled=false;
-      $("remoteVideo").play().catch(err=>console.warn("Remote video playback:",err));
-    });
-    call.on("close",()=>{
-      clearTimeout(state.callTimeout);
-      state.connected=false; $("remoteVideo").srcObject=null;
-      showPlaceholder("videoPlaceholder",true);
-      status("parentStatus","Отключено",false);
-      $("liveLabel").textContent="ОЖИДАНИЕ";
-      $("connectionQuality").textContent="Ожидаем соединение";
-      $("connectBtn").disabled=false; stopMeters(); stopMonitorAudio();
-      logEvent("Соединение завершено");
-    });
-    call.on("error",e=>{
-      clearTimeout(state.callTimeout);
-      console.error("PeerJS media call error:",e);
-      $("connectBtn").disabled=false;
-      const reason=e.type||e.message||"unknown";
-      $("connectMessage").textContent="Ошибка видеопотока: "+reason;
-      toast("Ошибка видеосвязи: "+reason);
-      logEvent("Ошибка MediaConnection: "+reason);
-      stopMonitorAudio();
-    });
-    const attachIce=()=>{
-      const pc=call.peerConnection;
-      if(!pc)return;
-      pc.addEventListener("iceconnectionstatechange",()=>{
-        const s=pc.iceConnectionState;
-        $("connectionQuality").textContent="WebRTC: "+s;
-        logEvent("ICE-состояние: "+s);
-      });
-      pc.addEventListener("icegatheringstatechange",()=>{
-        logEvent("ICE gathering: "+pc.iceGatheringState);
-      });
+    pc.oniceconnectionstatechange = () => {
+      const ice = pc.iceConnectionState;
+      $("connectionQuality").textContent = "ICE: " + ice;
+      logEvent("ICE: " + ice);
+      if (ice === "connected" || ice === "completed") {
+        state.connected = true;
+        setStatus(state.role === "camera" ? "cameraStatus" : "parentStatus", "Подключено", true);
+      } else if (ice === "failed") {
+        state.connected = false;
+        toast("Не удалось установить WebRTC-соединение. Проверьте TURN и VPN.");
+      } else if (ice === "disconnected") {
+        state.connected = false;
+        logEvent("Связь временно потеряна");
+      }
     };
-    attachIce();
+
+    pc.onconnectionstatechange = () => {
+      const connection = pc.connectionState;
+      $("connectionQuality").textContent = "WebRTC: " + connection;
+      if (connection === "failed") {
+        toast("WebRTC: соединение не удалось");
+        logEvent("WebRTC connection failed");
+      }
+    };
+
+    pc.ontrack = event => {
+      let stream = event.streams[0];
+      if (!stream) {
+        if (!state.remoteStream) state.remoteStream = new MediaStream();
+        if (!state.remoteStream.getTracks().includes(event.track)) {
+          state.remoteStream.addTrack(event.track);
+        }
+        stream = state.remoteStream;
+      }
+      if (state.role === "parent") {
+        state.remoteStream = stream;
+        $("remoteVideo").srcObject = stream;
+        $("remoteVideo").muted = state.muted;
+        $("videoPlaceholder").classList.add("hidden");
+        $("liveLabel").textContent = "LIVE";
+        $("connectMessage").textContent = "Камера подключена.";
+        $("remoteVideo").play().catch(() => {});
+        startSoundMeter(stream);
+        startMotionMeter($("remoteVideo"));
+      } else if (event.track.kind === "audio") {
+        let audio = $("talkAudio");
+        if (!audio) {
+          audio = document.createElement("audio");
+          audio.id = "talkAudio";
+          audio.autoplay = true;
+          audio.playsInline = true;
+          document.body.appendChild(audio);
+        }
+        audio.srcObject = stream;
+        audio.play().catch(() => {});
+        logEvent("Подключён обратный звук");
+      }
+    };
+
+    pc.onicegatheringstatechange = () => {
+      logEvent("ICE gathering: " + pc.iceGatheringState);
+    };
+    return pc;
   }
 
-  async function toggleTalk(){
-    if(!state.connected||!state.peerId&&!$("peerCode").value.trim()){
-      toast("Сначала подключите камеру");return;
+  async function flushPendingCandidates(pc) {
+    const candidates = state.pendingCandidates.splice(0);
+    for (const candidate of candidates) {
+      try { await pc.addIceCandidate(candidate); }
+      catch (error) { console.warn("ICE candidate rejected:", error); }
     }
-    if(state.talkStream){
-      state.talkStream.getTracks().forEach(t=>t.stop()); state.talkStream=null;
-      if(state.talkCall) state.talkCall.close();
+  }
+
+  function receiveCandidate(candidate) {
+    if (!state.pc || !state.pc.remoteDescription) {
+      state.pendingCandidates.push(candidate);
+      return;
+    }
+    state.pc.addIceCandidate(candidate).catch(error => {
+      console.warn("addIceCandidate failed:", error);
+      logEvent("Не удалось применить ICE-кандидат");
+    });
+  }
+
+  function bindSignalingCommon(socket) {
+    socket.on("signal:ice-candidate", payload => {
+      if (payload?.candidate) receiveCandidate(payload.candidate);
+    });
+    socket.on("room:peer-left", () => {
+      state.connected = false;
+      setStatus(state.role === "camera" ? "cameraStatus" : "parentStatus", "Ожидание родителя", false);
+      logEvent("Второе устройство отключилось");
+      if (state.role === "parent") resetParentVideo();
+    });
+    socket.on("connect_error", error => {
+      toast("Нет связи с сигнализационным сервером");
+      logEvent("Socket.IO: " + (error.message || "connect_error"));
+    });
+    socket.on("disconnect", reason => {
+      logEvent("Сигнализация отключена: " + reason);
+      state.connected = false;
+    });
+    socket.on("connect", () => logEvent("Сигнализационный сервер подключён"));
+  }
+
+  async function startCamera() {
+    if (state.cameraStarting) return;
+    state.cameraStarting = true;
+    $("startCameraBtn").disabled = true;
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("Камера доступна только через HTTPS");
+      state.role = "camera";
+      state.localStream = await navigator.mediaDevices.getUserMedia({
+        video: {facingMode:{ideal:"environment"}, width:{ideal:1280}, height:{ideal:720}},
+        audio: {echoCancellation:true, noiseSuppression:true, autoGainControl:true}
+      });
+      $("localVideo").srcObject = state.localStream;
+      $("cameraPlaceholder").classList.add("hidden");
+
+      state.socket = createSocket();
+      bindSignalingCommon(state.socket);
+
+      state.socket.on("room:peer-joined", () => {
+        setStatus("cameraStatus", "Родитель подключается", true);
+        logEvent("Родитель вошёл в комнату");
+      });
+
+      state.socket.on("signal:offer", async ({sdp}) => {
+        try {
+          if (!state.localStream) throw new Error("Камера остановлена");
+          if (state.pc) state.pc.close();
+          const iceServers = await fetchIceServers();
+          const pc = createPeerConnection(iceServers);
+          await pc.setRemoteDescription({type:"offer", sdp});
+          await flushPendingCandidates(pc);
+
+          // Reuse the audio/video transceivers created by the parent's offer.
+          // This keeps both sides on the same negotiated m-lines (no surprise
+          // extra audio/video sections in the SDP answer).
+          for (const track of state.localStream.getTracks()) {
+            const transceiver = pc.getTransceivers().find(item =>
+              item.receiver.track.kind === track.kind && !item.sender.track
+            );
+            if (transceiver) {
+              await transceiver.sender.replaceTrack(track);
+              transceiver.direction = track.kind === "audio" ? "sendrecv" : "sendonly";
+            } else {
+              pc.addTrack(track, state.localStream);
+            }
+          }
+
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          state.socket.emit("signal:answer", {
+            roomCode: state.roomCode,
+            sdp: pc.localDescription.sdp
+          });
+          logEvent("SDP Answer отправлен родителю");
+          $("cameraStatus").classList.add("online");
+        } catch (error) {
+          console.error("Camera offer handling failed:", error);
+          toast("Ошибка ответа камеры: " + error.message);
+          logEvent("Ошибка SDP Answer: " + error.message);
+        }
+      });
+
+      state.socket.emit("room:create", {}, response => {
+        if (!response?.ok) {
+          toast(response?.error || "Не удалось создать комнату");
+          return;
+        }
+        state.roomCode = response.roomCode;
+        $("myPeerId").textContent = response.roomCode;
+        $("copyCodeBtn").disabled = false;
+        $("showQrBtn").disabled = false;
+        $("stopCameraBtn").disabled = false;
+        setStatus("cameraStatus", "Камера активна", true);
+        logEvent("Комната создана: " + response.roomCode);
+        toast("Камера готова. Код: " + response.roomCode);
+        startSoundMeter(state.localStream);
+        startMotionMeter($("localVideo"));
+      });
+    } catch (error) {
+      console.error(error);
+      toast(error.message || "Не удалось запустить камеру");
+      $("startCameraBtn").disabled = false;
+      if (state.localStream) state.localStream.getTracks().forEach(track => track.stop());
+      state.localStream = null;
+    } finally {
+      state.cameraStarting = false;
+    }
+  }
+
+  async function connectToCamera() {
+    const roomCode = $("peerCode").value.trim().toUpperCase();
+    if (!roomCode) return toast("Введите код камеры");
+    $("connectBtn").disabled = true;
+    $("connectMessage").textContent = "Подключаемся к комнате…";
+    try {
+      state.role = "parent";
+      state.roomCode = roomCode;
+      state.socket = createSocket();
+      bindSignalingCommon(state.socket);
+
+      state.socket.emit("room:join", {roomCode, role:"parent"}, async response => {
+        if (!response?.ok) {
+          $("connectBtn").disabled = false;
+          $("connectMessage").textContent = response?.error || "Не удалось войти в комнату";
+          toast(response?.error || "Комната не найдена");
+          return;
+        }
+        try {
+          const iceServers = await fetchIceServers();
+          const pc = createPeerConnection(iceServers);
+
+          // Parent explicitly offers receiving audio + video, and an audio sender
+          // for optional push-to-talk. No fake media tracks are needed.
+          state.talkSender = pc.addTransceiver("audio", {direction:"sendrecv"}).sender;
+          pc.addTransceiver("video", {direction:"recvonly"});
+
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          state.socket.emit("signal:offer", {
+            roomCode: state.roomCode,
+            sdp: pc.localDescription.sdp
+          });
+          $("connectMessage").textContent = "Запрос отправлен. Ожидаем ответ камеры…";
+          logEvent("SDP Offer отправлен камере");
+          clearTimeout(state.callTimer);
+          state.callTimer = setTimeout(() => {
+            if (!state.connected) {
+              $("connectBtn").disabled = false;
+              $("connectMessage").textContent = "Камера не ответила. Проверьте оба устройства.";
+              toast("Истекло время ожидания камеры");
+            }
+          }, 30000);
+        } catch (error) {
+          console.error(error);
+          $("connectBtn").disabled = false;
+          $("connectMessage").textContent = "Ошибка WebRTC: " + error.message;
+          toast("Не удалось создать WebRTC Offer");
+        }
+      });
+
+      state.socket.on("signal:answer", async ({sdp}) => {
+        try {
+          if (!state.pc) throw new Error("PeerConnection отсутствует");
+          await state.pc.setRemoteDescription({type:"answer", sdp});
+          await flushPendingCandidates(state.pc);
+          clearTimeout(state.callTimer);
+          $("connectMessage").textContent = "Ответ камеры получен. Устанавливаем связь…";
+          $("connectBtn").disabled = false;
+          logEvent("SDP Answer принят");
+        } catch (error) {
+          console.error(error);
+          $("connectMessage").textContent = "Ошибка SDP Answer: " + error.message;
+          toast("Ошибка согласования WebRTC");
+          $("connectBtn").disabled = false;
+        }
+      });
+    } catch (error) {
+      console.error(error);
+      $("connectBtn").disabled = false;
+      $("connectMessage").textContent = error.message;
+      toast(error.message);
+    }
+  }
+
+  async function toggleTalk() {
+    if (!state.pc || !state.connected || !state.talkSender) {
+      toast("Сначала подключите камеру");
+      return;
+    }
+    if (state.talkStream) {
+      await state.talkSender.replaceTrack(null);
+      state.talkStream.getTracks().forEach(track => track.stop());
+      state.talkStream = null;
       $("talkBtn").classList.remove("active");
-      $("talkBtn").querySelector("small").textContent="Нажмите для связи";
-      toast("Микрофон выключен");return;
+      $("talkBtn").querySelector("small").textContent = "Нажмите для связи";
+      toast("Микрофон выключен");
+      return;
     }
-    try{
-      state.talkStream=await navigator.mediaDevices.getUserMedia({
-        audio:{echoCancellation:true,noiseSuppression:true},video:false
-      });
-      const call=state.peer.call($("peerCode").value.trim(),state.talkStream,{
-        metadata:{kind:"talkback",version:"0.1.2"}
-      });
-      if(!call) throw new Error("Не удалось отправить звук");
-      state.talkCall=call;
+    try {
+      state.talkStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}, video:false});
+      await state.talkSender.replaceTrack(state.talkStream.getAudioTracks()[0]);
       $("talkBtn").classList.add("active");
-      $("talkBtn").querySelector("small").textContent="Микрофон включён";
-      toast("Говорите — вас слышно"); logEvent("Включена обратная голосовая связь");
-      call.on("close",()=>{
-        if(state.talkStream) state.talkStream.getTracks().forEach(t=>t.stop());
-        state.talkStream=null; $("talkBtn").classList.remove("active");
-      });
-      call.on("error",e=>{console.error("Talkback error:",e);toast("Ошибка обратного звука");});
-    }catch(e){
-      toast("Не удалось включить микрофон: "+e.message);
-      if(state.talkStream) state.talkStream.getTracks().forEach(t=>t.stop());
-      state.talkStream=null;
+      $("talkBtn").querySelector("small").textContent = "Микрофон включён";
+      toast("Говорите — вас слышно");
+    } catch (error) {
+      toast("Нет доступа к микрофону: " + error.message);
+      state.talkStream?.getTracks().forEach(track => track.stop());
+      state.talkStream = null;
     }
   }
 
-  function showQr(){
-    if(!state.peerId)return;
-    $("qrCode").innerHTML=""; $("qrModalCode").innerHTML="";
-    const url=new URL(location.href); url.searchParams.set("camera",state.peerId);
-    if(window.QRCode){
-      new QRCode($("qrCode"),{text:url.href,width:140,height:140,colorDark:"#322b48",colorLight:"#ffffff"});
-      new QRCode($("qrModalCode"),{text:url.href,width:190,height:190,colorDark:"#322b48",colorLight:"#ffffff"});
+  function showQr() {
+    if (!state.roomCode) return;
+    $("qrCode").innerHTML = "";
+    $("qrModalCode").innerHTML = "";
+    const url = new URL(location.href);
+    url.searchParams.set("room", state.roomCode);
+    if (window.QRCode) {
+      new QRCode($("qrCode"), {text:url.href, width:140, height:140, colorDark:"#322b48", colorLight:"#ffffff"});
+      new QRCode($("qrModalCode"), {text:url.href, width:190, height:190, colorDark:"#322b48", colorLight:"#ffffff"});
     }
-    $("qrModalId").textContent=state.peerId;
-    $("qrWrap").classList.remove("hidden"); $("qrModal").classList.remove("hidden");
+    $("qrModalId").textContent = state.roomCode;
+    $("qrWrap").classList.remove("hidden");
+    $("qrModal").classList.remove("hidden");
   }
 
-  function startElapsed(){
+  function resetParentVideo() {
+    clearTimeout(state.callTimer);
+    $("remoteVideo").srcObject = null;
+    $("videoPlaceholder").classList.remove("hidden");
+    $("liveLabel").textContent = "ОЖИДАНИЕ";
+    $("connectionQuality").textContent = "Ожидаем соединение";
+    stopMeters();
+  }
+
+  async function stopCamera() {
+    try { state.socket?.emit("room:leave"); } catch {}
+    state.socket?.disconnect();
+    state.pc?.close();
+    state.localStream?.getTracks().forEach(track => track.stop());
+    state.localStream = null;
+    state.socket = null;
+    state.pc = null;
+    state.roomCode = "";
+    $("localVideo").srcObject = null;
+    $("cameraPlaceholder").classList.remove("hidden");
+    $("myPeerId").textContent = "Сначала запустите камеру";
+    $("copyCodeBtn").disabled = true;
+    $("showQrBtn").disabled = true;
+    $("stopCameraBtn").disabled = true;
+    $("startCameraBtn").disabled = false;
+    setStatus("cameraStatus", "Не запущена", false);
+    stopMeters();
+    logEvent("Камера остановлена");
+  }
+
+  function startElapsed() {
     clearInterval(state.elapsedTimer);
-    state.elapsedTimer=setInterval(()=>{
-      if(!state.startAt)return;
-      const s=Math.floor((Date.now()-state.startAt)/1000);
-      $("elapsed").textContent=String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
-    },1000);
+    state.startedAt = Date.now();
+    state.elapsedTimer = setInterval(() => {
+      if (!state.startedAt) return;
+      const seconds = Math.floor((Date.now() - state.startedAt) / 1000);
+      $("elapsed").textContent =
+        String(Math.floor(seconds / 60)).padStart(2,"0") + ":" +
+        String(seconds % 60).padStart(2,"0");
+    }, 1000);
   }
 
-  function startSoundMeter(stream,role){
-    try{
-      if(state.soundCtx) state.soundCtx.close();
-      const ctx=new (window.AudioContext||window.webkitAudioContext)();
-      const source=ctx.createMediaStreamSource(stream);
-      const analyser=ctx.createAnalyser(); analyser.fftSize=256; source.connect(analyser);
-      state.soundCtx=ctx; state.soundAnalyser=analyser;
-      const data=new Uint8Array(analyser.frequencyBinCount); let lastAlert=0;
-      const tick=()=>{
-        if(!state.soundAnalyser)return;
+  function startSoundMeter(stream) {
+    try {
+      if (state.soundCtx) state.soundCtx.close();
+      const context = new (window.AudioContext || window.webkitAudioContext)();
+      const source = context.createMediaStreamSource(stream);
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      state.soundCtx = context;
+      state.soundAnalyser = analyser;
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const tick = () => {
+        if (!state.soundAnalyser) return;
         analyser.getByteFrequencyData(data);
-        const avg=data.reduce((a,b)=>a+b,0)/data.length;
-        const level=Math.min(100,Math.round(avg*1.65));
-        $("soundMeter").style.width=level+"%";
-        $("soundState").textContent=level>32?"Активность":"Тихо";
-        $("soundActivity").textContent=level>32?"Обнаружен звук":"Звуковой фон спокойный";
-        if(level>62&&Date.now()-lastAlert>12000){lastAlert=Date.now();logEvent("Повышенная звуковая активность");}
-        state.soundRAF=requestAnimationFrame(tick);
+        const avg = data.reduce((sum, value) => sum + value, 0) / data.length;
+        const level = Math.min(100, Math.round(avg * 1.65));
+        $("soundMeter").style.width = level + "%";
+        $("soundState").textContent = level > 32 ? "Активность" : "Тихо";
+        $("soundActivity").textContent = level > 32 ? "Обнаружен звук" : "Звуковой фон спокойный";
+        state.soundRAF = requestAnimationFrame(tick);
       };
       tick();
-    }catch(e){console.warn("Sound meter unavailable",e);}
+    } catch (error) { console.warn("Sound meter unavailable:", error); }
   }
 
-  function startMotionMeter(video){
+  function startMotionMeter(video) {
     clearInterval(state.motionTimer);
-    let previous=null;
-    const canvas=document.createElement("canvas"); canvas.width=80; canvas.height=45;
-    const ctx=canvas.getContext("2d",{willReadFrequently:true}); let last=0;
-    state.motionTimer=setInterval(()=>{
-      if(!video||video.readyState<2||video.videoWidth===0)return;
-      try{
-        ctx.drawImage(video,0,0,80,45);
-        const frame=ctx.getImageData(0,0,80,45).data;
-        if(previous){
-          let diff=0;
-          for(let i=0;i<frame.length;i+=16)
-            diff+=Math.abs(frame[i]-previous[i])+Math.abs(frame[i+1]-previous[i+1])+Math.abs(frame[i+2]-previous[i+2]);
-          const score=Math.min(100,Math.round(diff/(frame.length/16)/2.3));
-          $("motionMeter").style.width=score+"%";
-          $("motionState").textContent=score>23?"Изменения":"Спокойно";
-          $("motionActivity").textContent=score>23?"Изображение меняется":"Кадр стабилен";
-          if(score>55&&Date.now()-last>15000){last=Date.now();logEvent("Обнаружено изменение изображения");}
+    let previous = null;
+    const canvas = document.createElement("canvas");
+    canvas.width = 80; canvas.height = 45;
+    const context = canvas.getContext("2d", {willReadFrequently:true});
+    state.motionTimer = setInterval(() => {
+      if (!video || video.readyState < 2 || !video.videoWidth) return;
+      try {
+        context.drawImage(video, 0, 0, 80, 45);
+        const frame = context.getImageData(0, 0, 80, 45).data;
+        if (previous) {
+          let diff = 0;
+          for (let i = 0; i < frame.length; i += 16) {
+            diff += Math.abs(frame[i]-previous[i]) + Math.abs(frame[i+1]-previous[i+1]) + Math.abs(frame[i+2]-previous[i+2]);
+          }
+          const score = Math.min(100, Math.round(diff / (frame.length / 16) / 2.3));
+          $("motionMeter").style.width = score + "%";
+          $("motionState").textContent = score > 23 ? "Изменения" : "Спокойно";
+          $("motionActivity").textContent = score > 23 ? "Изображение меняется" : "Кадр стабилен";
         }
-        previous=new Uint8ClampedArray(frame);
-      }catch(e){}
-    },1200);
+        previous = new Uint8ClampedArray(frame);
+      } catch {}
+    }, 1200);
   }
 
-  function stopMeters(){
-    if(state.soundRAF)cancelAnimationFrame(state.soundRAF);
-    if(state.soundCtx){state.soundCtx.close();state.soundCtx=null;}
+  function stopMeters() {
+    if (state.soundRAF) cancelAnimationFrame(state.soundRAF);
+    if (state.soundCtx) { state.soundCtx.close().catch(()=>{}); state.soundCtx = null; }
     clearInterval(state.motionTimer);
-    $("soundMeter").style.width="0"; $("motionMeter").style.width="0";
-    $("soundActivity").textContent="Ожидание аудиопотока";
-    $("motionActivity").textContent="Ожидание камеры";
-    $("soundState").textContent="—"; $("motionState").textContent="—";
+    $("soundMeter").style.width = "0";
+    $("motionMeter").style.width = "0";
+    $("soundActivity").textContent = "Ожидание аудиопотока";
+    $("motionActivity").textContent = "Ожидание камеры";
+    $("soundState").textContent = "—";
+    $("motionState").textContent = "—";
   }
 
-  const cameraParam=new URLSearchParams(location.search).get("camera");
-  if(cameraParam){
-    $("peerCode").value=cameraParam; setMode("parent");
-    $("connectMessage").textContent="Код камеры получен из QR-кода. Нажмите «Подключить».";
+  const params = new URLSearchParams(location.search);
+  const roomFromUrl = params.get("room") || params.get("camera");
+  if (roomFromUrl) {
+    $("peerCode").value = roomFromUrl;
+    setMode("parent");
+    $("connectMessage").textContent = "Код комнаты получен из QR. Нажмите «Подключить».";
   }
-  if("serviceWorker" in navigator && location.protocol.startsWith("http"))
+
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("./sw.js").catch(console.warn);
-  if(location.protocol==="file:")
-    toast("Для камеры и WebRTC откройте сайт через HTTPS (GitHub Pages).");
+  }
 })();
