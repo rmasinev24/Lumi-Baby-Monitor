@@ -238,8 +238,8 @@
 
       state.peer.on("open",()=>{
         $("connectMessage").textContent="Сервер найден. Запрашиваем видеопоток…";
-        const silent=createSilentAudioStream();
-        const call=state.peer.call(id,silent,{metadata:{kind:"monitor",version:"0.1.2"}});
+        const offerStream=createMonitorOfferStream();
+        const call=state.peer.call(id,offerStream,{metadata:{kind:"monitor",version:"0.1.3"}});
         if(!call) throw new Error("PeerJS не создал MediaConnection");
         state.mediaCall=call;
         attachCall(call);
