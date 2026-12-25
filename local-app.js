@@ -42,23 +42,36 @@ function setControlChannel(channel){
 }
 function sendCommand(data){if(controlChannel?.readyState==="open"){controlChannel.send(JSON.stringify(data));return true}status("Канал управления ещё не готов.");return false}
 function attachRemote(s){
- remoteStream=s;
+ if(!s)return;
+ if(!remoteStream)remoteStream=new MediaStream();
+ const incoming=s instanceof MediaStream?s.getTracks():[s];
+ incoming.forEach(track=>{if(!remoteStream.getTracks().some(t=>t.id===track.id))remoteStream.addTrack(track)});
  if(role==="camera"){
-  let audio=$("remoteAudio");if(!audio){audio=document.createElement("audio");audio.id="remoteAudio";audio.autoplay=true;audio.playsInline=true;document.body.appendChild(audio)}
-  audio.srcObject=s;audio.volume=1;audio.play().catch(()=>status("Коснитесь страницы, чтобы включить звук родительского монитора."));
- }else{$("preview").srcObject=s;$("preview").muted=false;$("preview").onloadedmetadata=()=>adaptVideoFrame($("preview"));$("preview").play().catch(()=>status("Коснитесь видео, чтобы разрешить воспроизведение звука."))}
+  let audio=$("remoteAudio");if(!audio){audio=document.createElement("audio");audio.id="remoteAudio";audio.autoplay=true;audio.playsInline=true;audio.setAttribute("playsinline","");document.body.appendChild(audio)}
+  // The child device receives the parent's microphone only; keep it out of the camera preview.
+  const audioOnly=new MediaStream(remoteStream.getAudioTracks());
+  audio.srcObject=audioOnly;audio.volume=1;audio.play().catch(()=>status("Коснитесь страницы, чтобы включить звук родительского монитора."));
+ }else{
+  const video=$("preview");
+  video.playsInline=true;video.setAttribute("playsinline","");video.setAttribute("webkit-playsinline","");
+  video.muted=false;
+  if(video.srcObject!==remoteStream)video.srcObject=remoteStream;
+  video.onloadedmetadata=()=>adaptVideoFrame(video);
+  const tryPlay=()=>video.play().then(()=>{adaptVideoFrame(video);updateState()}).catch(()=>status("Видеопоток получен. Коснитесь окна видео, чтобы запустить воспроизведение."));
+  tryPlay();
+ }
 }
 function setupPeer(){
  pc=new RTCPeerConnection({iceServers:[]});
  pc.onconnectionstatechange=()=>{updateState();status(pc.connectionState==="connected"?"Соединение установлено. Оба микрофона выключены — включите нужный вручную.":"Состояние соединения: "+pc.connectionState)};
  pc.oniceconnectionstatechange=updateState;
- pc.ontrack=e=>{if(e.streams[0])attachRemote(e.streams[0])};
+ pc.ontrack=e=>{attachRemote(e.streams[0]||e.track);if(e.track){e.track.onunmute=()=>attachRemote(e.streams[0]||e.track);e.track.onended=updateState}};
  pc.ondatachannel=e=>setControlChannel(e.channel);
 }
 async function prepare(){
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw new Error("Браузер не поддерживает доступ к камере/микрофону. Откройте страницу по HTTPS.");
-  pc?.close();if(stream)stream.getTracks().forEach(t=>t.stop());setupPeer();
+  pc?.close();remoteStream=null;$("preview").srcObject=null;if(stream)stream.getTracks().forEach(t=>t.stop());setupPeer();
   const constraints=role==="camera"?{video:{facingMode:{ideal:cameraFacing},width:{ideal:1920},height:{ideal:1080}},audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}:{audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}};
   stream=await navigator.mediaDevices.getUserMedia(constraints);
   stream.getTracks().forEach(t=>{if(t.kind==="audio")t.enabled=false;pc.addTrack(t,stream)});
