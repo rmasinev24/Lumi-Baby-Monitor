@@ -1,10 +1,10 @@
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
-let role = "parent", pc = null, stream = null, remoteStream = null, scanStream = null, scanFrame = null, qrParts = [], qrIndex = 0, receivedParts = {}, receivedTotal = 0;
+let role = localStorage.getItem("lumi-role") || "parent", pc = null, stream = null, remoteStream = null, scanStream = null, scanFrame = null, qrParts = [], qrIndex = 0, receivedParts = {}, receivedTotal = 0;\nconst SESSION_KEY = "lumi-local-session-v047";\nfunction saveSession(extra={}) { try { localStorage.setItem(SESSION_KEY, JSON.stringify({role, autoResume:true, savedAt:Date.now(), ...extra})); } catch {} }
 const setStatus = message => $("status").textContent = message;
 function setRole(next) {
-  role = next;
+  role = next;\n  localStorage.setItem("lumi-role", role);\n  saveSession();
   document.querySelectorAll("[data-role]").forEach(b => b.classList.toggle("active", b.dataset.role === role));
   $("roleTitle").textContent = role === "camera" ? "Камера Мирославы" : "Родительский монитор";
   $("createQrBtn").hidden = role !== "camera";
@@ -56,7 +56,7 @@ async function prepare() {
     } else {
       $("preview").srcObject = null;
     }
-    $("startBtn").disabled = true;
+    $("startBtn").disabled = true;\n    saveSession({prepared:true});
     $("stopBtn").disabled = false;
     setStatus(role === "camera" ? "Камера и микрофон готовы." : "Монитор и микрофон готовы. Микрофон родителя включается после подключения вручную в настройках браузера/системы.");
   } catch (error) {
@@ -257,5 +257,5 @@ $("qrPrevBtn").onclick = () => { if (qrIndex>0) { qrIndex--; drawQRPart(); } };
 $("qrNextBtn").onclick = () => { if (qrIndex<qrParts.length-1) { qrIndex++; drawQRPart(); } };
 $("createQrBtn").onclick = createData;
 $("cancelScanBtn").onclick = closeScanner;
-setRole("parent");
+setRole(role);\n(function restoreSavedSession(){\n  const saved = (()=>{try{return JSON.parse(localStorage.getItem(SESSION_KEY)||"null")}catch{return null}})();\n  if(saved && saved.role) setRole(saved.role);\n  if(saved && saved.autoResume){\n    setStatus("Сохранён режим «"+(role==="camera"?"Камера":"Родитель")+"». Пробуем восстановить устройство…");\n    window.setTimeout(()=>{ if(!pc && !stream) prepare(); }, 450);\n  } else { setStatus("Выберите устройство и нажмите «Запустить устройство»."); }\n})();
 })();
