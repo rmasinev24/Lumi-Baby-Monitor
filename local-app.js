@@ -252,7 +252,7 @@ function stop() {
   $("incoming").value = "";
   $("startBtn").disabled = false;
   $("stopBtn").disabled = true;
-  saveSession({prepared:false});
+  saveSession({prepared:false,autoResume:false});
   setStatus("Устройство остановлено. Сохранённый режим можно запустить снова.");
 }
 document.querySelectorAll("[data-role]").forEach(b => b.addEventListener("click", () => { stop(); setRole(b.dataset.role); }));
