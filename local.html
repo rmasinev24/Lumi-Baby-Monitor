@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f5f2fb">
-<link rel="stylesheet" href="./styles.css">
-<title>Lumi Baby 0.4.0 Local</title>
+<link rel="stylesheet" href="./styles.css?v=0.4.2">
+<title>Lumi Baby 0.4.2 Local</title>
 <style>
 .local-wrap{max-width:760px;margin:0 auto}.local-card{background:var(--card);border:1px solid #fff;border-radius:22px;padding:18px;margin:14px 0;box-shadow:0 8px 30px #4b3b7310}
 .local-card h2,.local-card h3{font-family:Manrope,sans-serif;margin:0 0 10px}.local-card p{color:var(--muted);font-size:12px;line-height:1.5}
@@ -22,7 +22,7 @@ body.dark .local-card textarea{background:#39344b;color:#fff;border-color:#fffff
 <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
 <main class="app-shell local-wrap">
 <header class="topbar">
-<a class="brand" href="./" aria-label="Lumi Baby"><span class="brand-mark">☾</span><span><b>Lumi Baby</b><small>local connection · 0.4.0</small></span></a>
+<a class="brand" href="./" aria-label="Lumi Baby"><span class="brand-mark">☾</span><span><b>Lumi Baby</b><small>local connection · 0.4.2</small></span></a>
 <div class="header-actions"><span class="version">LOCAL TEST</span><button class="icon-btn" id="themeBtn" aria-label="Переключить тему">☼</button></div>
 </header>
 <section class="welcome"><div><p class="eyebrow">PRIVATE HOME NETWORK</p><h1>Комната <span>Мирославы</span></h1><p class="subline">Прямое соединение между двумя iPhone.</p></div><div class="moon-art" aria-hidden="true"><span>☾</span><i>✦</i><em>·</em></div></section>
@@ -38,11 +38,15 @@ body.dark .local-card textarea{background:#39344b;color:#fff;border-color:#fffff
 <p id="roleHelp">На iPhone 15 Pro выберите «Родитель». На iPhone 11 выберите «Камера».</p>
 </section>
 <section class="local-card" id="pairCard">
-<h3>Быстрое подключение по QR</h3>
-<p>Камера показывает QR-предложение, родитель сканирует его и показывает QR-ответ. Камера сканирует ответ — соединение готово.</p>
-<div class="local-actions"><button class="primary-btn" id="scanBtn">Сканировать QR-код</button></div>
+<h3>Подключение двух iPhone</h3>
+<div class="pair-step"><b>1. Подготовьте оба телефона</b><p>На iPhone 11 выберите «Камера», на iPhone 15 Pro — «Родитель». На обоих нажмите «Подготовить устройство».</p></div>
+<div class="pair-step"><b>2. Камера показывает первый QR</b><p>На iPhone 11 нажмите кнопку ниже. На экране появится QR-код.</p></div>
+<div class="local-actions"><button class="primary-btn" id="createQrBtn">Показать QR камеры</button></div>
+<div class="pair-step"><b>3. Родитель сканирует QR</b><p>На iPhone 15 Pro нажмите «Сканировать QR камеры» и наведите его на экран iPhone 11. Ответ создастся автоматически.</p></div>
+<div class="pair-step"><b>4. Камера сканирует ответ</b><p>На iPhone 11 нажмите «Сканировать QR ответа» и наведите на QR-код iPhone 15 Pro.</p></div>
+<div class="local-actions"><button class="secondary-btn" id="scanBtn">Сканировать QR камеры</button></div>
 <div id="qrPanel" class="qr-panel" hidden><div id="qrCode"></div><p id="qrCaption"></p></div>
-<div id="scanPanel" class="scan-panel" hidden><video id="scanVideo" autoplay playsinline muted></video><p>Наведите камеру на QR-код второго iPhone.</p><button class="secondary-btn" id="cancelScanBtn">Отмена сканирования</button></div>
+<div id="scanPanel" class="scan-panel" hidden><video id="scanVideo" autoplay playsinline muted></video><p id="scanCaption">Наведите камеру на QR-код второго iPhone.</p><button class="secondary-btn" id="cancelScanBtn">Отмена сканирования</button></div>
 </section>
 <section class="local-card" id="manualCard">
 <h3>Ручное подключение (резерв)</h3>
@@ -68,5 +72,5 @@ body.dark .local-card textarea{background:#39344b;color:#fff;border-color:#fffff
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
-<script src="./local-app.js?v=0.4.1"></script>
+<script src="./local-app.js?v=0.4.2"></script>
 </body></html>
