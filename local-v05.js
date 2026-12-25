@@ -2,7 +2,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 let role="parent", pc=null, local=null, socket=null, remote=null, room=localStorage.getItem("lumi05-room")||makeCode(), started=false, makingOffer=false, talkTrack=null;
-function makeCode(){return Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,"0")).join("").slice(0,6).toUpperCase()}
+function makeCode(){return Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,"0")).join("").slice(0,12).toUpperCase()}
 function status(s){$("status").textContent=s}
 function showRoom(){$("roomCode").textContent=room}
 function setRole(r){role=r;document.querySelectorAll("[data-role]").forEach(b=>b.classList.toggle("active",b.dataset.role===r));$("roleTitle").textContent=r==="camera"?"Камера Мирославы":"Родительский монитор";$("parentControls").classList.toggle("hidden",r!=="parent");$("video").muted=r==="camera"}
@@ -59,6 +59,6 @@ $("soundBtn").onclick=()=>{$("video").muted=false;$("video").play().catch(()=>{}
 $("talkBtn").onclick=()=>{if(!talkTrack)return;talkTrack.enabled=!talkTrack.enabled;$("talkBtn").textContent=talkTrack.enabled?"Выключить микрофон":"Говорить с малышкой"};
 $("newCodeBtn").onclick=()=>{if(started)stop();room=makeCode();localStorage.setItem("lumi05-room",room);showRoom()};
 $("copyCodeBtn").onclick=()=>navigator.clipboard.writeText(room).then(()=>status("Код пары скопирован."));
-$("saveCodeBtn").onclick=()=>{const v=$("joinCode").value.trim().toUpperCase();if(!/^[A-F0-9]{6}$/.test(v)){status("Введите корректный шестизначный код.");return}if(started)stop();room=v;localStorage.setItem("lumi05-room",room);showRoom();status("Код пары сохранён.")};
+$("saveCodeBtn").onclick=()=>{const v=$("joinCode").value.trim().toUpperCase();if(!/^[A-F0-9]{12}$/.test(v)){status("Введите корректный шестизначный код.");return}if(started)stop();room=v;localStorage.setItem("lumi05-room",room);showRoom();status("Код пары сохранён.")};
 showRoom();setRole("parent");
 })();
