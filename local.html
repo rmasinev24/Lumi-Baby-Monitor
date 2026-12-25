@@ -11,7 +11,7 @@
 .local-card h2,.local-card h3{font-family:Manrope,sans-serif;margin:0 0 10px}.local-card p{color:var(--muted);font-size:12px;line-height:1.5}
 .local-actions{display:flex;gap:9px;flex-wrap:wrap}.local-actions button{flex:1;min-width:140px}
 .local-card textarea{width:100%;min-height:105px;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff;color:#292638;font:11px ui-monospace,monospace;resize:vertical}
-.local-video{width:100%;aspect-ratio:16/9;background:#242238;border-radius:18px;object-fit:cover}
+.local-video-frame{position:relative;width:100%;aspect-ratio:16/9;min-height:0;overflow:hidden;background:#242238;border-radius:18px}.local-video{position:absolute;inset:0;width:100%;height:100%;display:block;background:#242238;object-fit:contain;border-radius:18px}
 .local-status{padding:12px;border-radius:12px;background:#eeeaf7;color:#655a83;font-size:12px;margin:12px 0}
 .local-note{font-size:11px!important}
 body.dark .local-card textarea{background:#39344b;color:#fff;border-color:#ffffff22}
@@ -30,7 +30,7 @@ body.dark .local-card textarea{background:#39344b;color:#fff;border-color:#fffff
 <div class="local-status" id="status">Выберите роль устройства.</div>
 <section class="local-card">
 <h2 id="roleTitle">Родительский монитор</h2>
-<video id="preview" class="local-video" autoplay playsinline muted></video>
+<div class="local-video-frame"><video id="preview" class="local-video" autoplay playsinline muted></video></div>
 <div class="local-actions" style="margin-top:12px">
 <button class="primary-btn" id="startBtn">Подготовить устройство</button>
 <button class="secondary-btn" id="stopBtn" disabled>Остановить</button>
