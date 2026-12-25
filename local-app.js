@@ -1,7 +1,7 @@
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
-let role = "parent", pc = null, stream = null, remoteStream = null, scanStream = null, scanFrame = null;
+let role = "parent", pc = null, stream = null, remoteStream = null, scanStream = null, scanFrame = null, qrParts = [], qrIndex = 0, receivedParts = {}, receivedTotal = 0;
 const setStatus = message => $("status").textContent = message;
 function setRole(next) {
   role = next;
@@ -99,38 +99,52 @@ async function applyData() {
     setStatus(role === "parent" ? "Предложение принято. Теперь нажмите «Создать данные соединения»." : "Ответ принят. Устанавливаем прямое соединение...");
   } catch (error) { setStatus("Не удалось применить данные: " + error.message); }
 }
+function drawQRPart() {
+  const target = $("qrCode");
+  target.innerHTML = "";
+  const payload = "LUMI2|" + (qrIndex+1) + "|" + qrParts.length + "|" + qrParts[qrIndex];
+  const qr = window.qrcode(0, "L");
+  qr.addData(payload, "Byte");
+  qr.make();
+  target.innerHTML = qr.createImgTag(5, 3);
+  const img = target.querySelector("img");
+  img.alt = "QR-фрагмент " + (qrIndex+1);
+  img.style.width = "min(300px, 75vw)";
+  img.style.height = "auto";
+  img.style.imageRendering = "pixelated";
+  img.style.display = "block";
+  img.style.margin = "0 auto";
+  $("qrProgress").textContent = "QR " + (qrIndex+1) + " из " + qrParts.length;
+  $("qrPrevBtn").disabled = qrIndex === 0;
+  $("qrNextBtn").textContent = qrIndex === qrParts.length-1 ? "Готово" : "Следующий QR";
+  $("qrNextBtn").disabled = qrIndex === qrParts.length-1;
+}
 function showQR(value, caption) {
   const panel = $("qrPanel"), target = $("qrCode");
   target.innerHTML = "";
   panel.hidden = false;
   $("qrCaption").textContent = caption;
   try {
-    if (typeof window.qrcode !== "function") throw new Error("QR-библиотека не загрузилась. Проверьте подключение к интернету.");
+    if (typeof window.qrcode !== "function") throw new Error("QR-библиотека не загрузилась.");
     if (!window.LZString) throw new Error("Библиотека сжатия не загрузилась.");
     const packed = "LUMI1:" + LZString.compressToEncodedURIComponent(value);
-    const qr = window.qrcode(0, "L");
-    qr.addData(packed, "Byte");
-    qr.make();
-    target.innerHTML = qr.createImgTag(6, 4);
-    const img = target.querySelector("img");
-    if (!img) throw new Error("Библиотека не вернула изображение QR.");
-    img.alt = "QR-код для подключения Lumi Baby";
-    img.style.width = "min(300px, 75vw)";
-    img.style.height = "auto";
-    img.style.imageRendering = "pixelated";
-    img.style.display = "block";
-    img.style.margin = "0 auto";
-    setStatus("QR-код готов. Покажите его второму iPhone.");
+    const chunkSize = 1200;
+    qrParts = [];
+    for (let i=0; i<packed.length; i+=chunkSize) qrParts.push(packed.slice(i,i+chunkSize));
+    qrIndex = 0;
+    drawQRPart();
+    setStatus("Данные разделены на " + qrParts.length + " QR-кодов. Показывайте их по порядку.");
   } catch (e) {
     target.innerHTML = '<div class="qr-error"></div>';
     target.querySelector(".qr-error").textContent = "Ошибка QR: " + (e && e.message ? e.message : String(e));
-    setStatus("Не удалось создать QR-код. Подробности показаны в блоке подключения.");
+    setStatus("Не удалось создать QR-код.");
   }
 }
 async function scanQR() {
-  if (!window.jsQR) { setStatus("Сканер QR временно недоступен. Используйте ручной способ."); return; }
+  if (!window.jsQR) { setStatus("Сканер QR временно недоступен."); return; }
   $("scanPanel").hidden = false;
   $("scanBtn").disabled = true;
+  receivedParts = {}; receivedTotal = 0;
   const video = $("scanVideo");
   try {
     if (role === "camera") {
@@ -142,6 +156,7 @@ async function scanQR() {
     }
     await video.play();
     const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", {willReadFrequently:true});
+    let lastValue = "", lastAt = 0;
     const tick = () => {
       if ($("scanPanel").hidden) return;
       if (video.readyState >= 2) {
@@ -150,19 +165,39 @@ async function scanQR() {
         const frame = ctx.getImageData(0,0,canvas.width,canvas.height);
         const code = window.jsQR(frame.data,frame.width,frame.height,{inversionAttempts:"attemptBoth"});
         if (code && code.data) {
-          let decoded = code.data;
-          if (decoded.startsWith("LUMI1:")) {
-            decoded = LZString.decompressFromEncodedURIComponent(decoded.slice(6));
-            if (!decoded) { setStatus("Не удалось распаковать QR-код."); return; }
+          const raw = code.data;
+          const now = Date.now();
+          if (raw !== lastValue || now-lastAt > 1200) {
+            lastValue = raw; lastAt = now;
+            if (raw.startsWith("LUMI2|")) {
+              const p = raw.split("|");
+              const idx = Number(p[1]), total = Number(p[2]), chunk = p.slice(3).join("|");
+              if (Number.isInteger(idx) && Number.isInteger(total) && idx>0 && idx<=total && total<100) {
+                receivedTotal = total;
+                receivedParts[idx] = chunk;
+                const count = Object.keys(receivedParts).length;
+                $("scanCaption").textContent = "Получено фрагментов: " + count + " из " + total + ". Переключайте QR на втором телефоне по порядку.";
+                setStatus("Получено " + count + " из " + total + " QR-фрагментов.");
+                if (count === total) {
+                  let packed = "";
+                  for (let k=1;k<=total;k++) { if (!receivedParts[k]) return; packed += receivedParts[k]; }
+                  let decoded = packed.startsWith("LUMI1:") ? LZString.decompressFromEncodedURIComponent(packed.slice(6)) : null;
+                  if (!decoded) { setStatus("Не удалось собрать данные. Повторите сканирование."); return; }
+                  finishScan(decoded); return;
+                }
+              }
+            } else if (raw.startsWith("LUMI1:")) {
+              const decoded = LZString.decompressFromEncodedURIComponent(raw.slice(6));
+              if (decoded) { finishScan(decoded); return; }
+            }
           }
-          finishScan(decoded); return;
         }
       }
       scanFrame = requestAnimationFrame(tick);
     };
     scanFrame = requestAnimationFrame(tick);
-    $("scanCaption").textContent = role === "camera" ? "Наведите камеру на QR-ответ с iPhone 15 Pro." : "Наведите камеру на QR-предложение с iPhone 11.";
-    setStatus("Наведите камеру на QR-код второго iPhone.");
+    $("scanCaption").textContent = "Наведите камеру на QR-код. Собираем все фрагменты.";
+    setStatus("Сканирование QR-фрагментов...");
   } catch (e) { closeScanner(); setStatus("Не удалось запустить сканер: " + e.message); }
 }
 async function finishScan(value) {
@@ -218,6 +253,8 @@ $("applyBtn").onclick = applyData;
 $("shareBtn").onclick = shareData;
 $("copyBtn").onclick = copyData;
 $("scanBtn").onclick = scanQR;
+$("qrPrevBtn").onclick = () => { if (qrIndex>0) { qrIndex--; drawQRPart(); } };
+$("qrNextBtn").onclick = () => { if (qrIndex<qrParts.length-1) { qrIndex++; drawQRPart(); } };
 $("createQrBtn").onclick = createData;
 $("cancelScanBtn").onclick = closeScanner;
 setRole("parent");
