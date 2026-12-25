@@ -105,8 +105,17 @@ function showQR(value, caption) {
   panel.hidden = false;
   $("qrCaption").textContent = caption;
   if (!window.QRCode) { setStatus("Библиотека QR временно недоступна. Используйте ручной способ ниже."); return; }
-  try { new QRCode(target, {text:value,width:260,height:260,colorDark:"#211d31",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.L}); }
-  catch (e) { setStatus("Данные слишком объёмные для одного QR-кода. Используйте ручной способ."); }
+  try {
+    if (!window.LZString) throw new Error("Не загрузилась библиотека сжатия QR.");
+    const packed = "LUMI1:" + LZString.compressToEncodedURIComponent(value);
+    new QRCode(target, {text:packed,width:300,height:300,colorDark:"#211d31",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.L});
+    setStatus("QR-код готов (" + packed.length + " символов). Покажите его второму iPhone.");
+    setTimeout(() => {
+      if (!target.querySelector("canvas, img")) setStatus("QR не удалось отрисовать. Проверьте интернет-соединение и перезагрузите страницу.");
+    }, 500);
+  } catch (e) {
+    setStatus("Не удалось создать QR: " + e.message);
+  }
 }
 async function scanQR() {
   if (!window.jsQR) { setStatus("Сканер QR временно недоступен. Используйте ручной способ."); return; }
@@ -130,7 +139,14 @@ async function scanQR() {
         ctx.drawImage(video,0,0,canvas.width,canvas.height);
         const frame = ctx.getImageData(0,0,canvas.width,canvas.height);
         const code = window.jsQR(frame.data,frame.width,frame.height,{inversionAttempts:"attemptBoth"});
-        if (code && code.data) { finishScan(code.data); return; }
+        if (code && code.data) {
+          let decoded = code.data;
+          if (decoded.startsWith("LUMI1:")) {
+            decoded = LZString.decompressFromEncodedURIComponent(decoded.slice(6));
+            if (!decoded) { setStatus("Не удалось распаковать QR-код."); return; }
+          }
+          finishScan(decoded); return;
+        }
       }
       scanFrame = requestAnimationFrame(tick);
     };
