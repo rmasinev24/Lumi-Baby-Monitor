@@ -45,7 +45,7 @@ body.dark .local-card textarea{background:#39344b;color:#fff;border-color:#fffff
 <div class="pair-step"><b>3. Родитель сканирует QR</b><p>На iPhone 15 Pro нажмите «Сканировать QR камеры» и наведите его на экран iPhone 11. Ответ создастся автоматически.</p></div>
 <div class="pair-step"><b>4. Камера сканирует ответ</b><p>На iPhone 11 нажмите «Сканировать QR ответа» и наведите на QR-код iPhone 15 Pro.</p></div>
 <div class="local-actions"><button class="secondary-btn" id="scanBtn">Сканировать QR камеры</button></div>
-<div id="qrPanel" class="qr-panel" hidden><div id="qrCode"></div><p id="qrCaption"></p></div>
+<div id="qrPanel" class="qr-panel" hidden><div id="qrCode"></div><p id="qrCaption"></p><div class="local-actions"><button class="secondary-btn" id="qrPrevBtn">Назад</button><button class="primary-btn" id="qrNextBtn">Следующий QR</button></div><p id="qrProgress"></p></div>
 <div id="scanPanel" class="scan-panel" hidden><video id="scanVideo" autoplay playsinline muted></video><p id="scanCaption">Наведите камеру на QR-код второго iPhone.</p><button class="secondary-btn" id="cancelScanBtn">Отмена сканирования</button></div>
 </section>
 <section class="local-card" id="manualCard">
@@ -73,5 +73,5 @@ body.dark .local-card textarea{background:#39344b;color:#fff;border-color:#fffff
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js"></script>
-<script src="./local-app.js?v=0.4.5"></script>
+<script src="./local-app.js?v=0.4.6"></script>
 </body></html>
