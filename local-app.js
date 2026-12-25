@@ -14,6 +14,19 @@ function setRole(next) {
 }
 function attachRemote(s) {
   remoteStream = s;
+  if (role === "camera") {
+    let audio = $("remoteAudio");
+    if (!audio) {
+      audio = document.createElement("audio");
+      audio.id = "remoteAudio";
+      audio.autoplay = true;
+      audio.playsInline = true;
+      document.body.appendChild(audio);
+    }
+    audio.srcObject = s;
+    audio.play().catch(() => setStatus("Нажмите на страницу, чтобы разрешить воспроизведение звука."));
+    return;
+  }
   $("preview").srcObject = s;
   $("preview").muted = false;
   $("preview").play().catch(() => setStatus("Нажмите на видео, чтобы разрешить воспроизведение звука."));
@@ -33,10 +46,7 @@ async function prepare() {
       ? {video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}
       : {audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}};
     stream = await navigator.mediaDevices.getUserMedia(constraints);
-    stream.getTracks().forEach(track => {
-      if (role === "parent" && track.kind === "audio") track.enabled = false;
-      pc.addTrack(track, stream);
-    });
+    stream.getTracks().forEach(track => pc.addTrack(track, stream));
     if (role === "camera") {
       $("preview").srcObject = stream;
       $("preview").muted = true;
