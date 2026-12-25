@@ -25,7 +25,7 @@ function updateState(){
 }
 function setControlChannel(channel){
  controlChannel=channel;
- channel.onopen=()=>{$("remoteFlipBtn").disabled=false;status("Канал управления готов. Соединение установлено.")};
+ channel.onopen=()=>{$("remoteFlipBtn").disabled=false;$("micBtn").disabled=false;status("Канал управления готов. Соединение установлено.")};
  channel.onclose=()=>{$("remoteFlipBtn").disabled=true;status("Канал управления закрыт.")};
  channel.onmessage=async event=>{
   let msg;try{msg=JSON.parse(event.data)}catch{return}
@@ -58,7 +58,7 @@ async function prepare(){
   const constraints=role==="camera"?{video:{facingMode:{ideal:cameraFacing},width:{ideal:1280},height:{ideal:720}},audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}:{audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}};
   stream=await navigator.mediaDevices.getUserMedia(constraints);
   stream.getTracks().forEach(t=>pc.addTrack(t,stream));
-  if(role==="camera"){ $("preview").srcObject=stream;$("preview").muted=true;await $("preview").play().catch(()=>{}); }
+  if(role==="camera"){ $("preview").srcObject=stream;$("preview").muted=true;await $("preview").play().catch(()=>{});const caps=stream.getVideoTracks()[0]?.getCapabilities?.();$("torchBtn").hidden=!caps?.torch; }
   else $("preview").srcObject=null;
   $("startBtn").disabled=true;$("stopBtn").disabled=false;micEnabled=true;updateState();status(role==="camera"?"Детский блок готов. Создайте QR для сопряжения.":"Родительский монитор готов. Отсканируйте QR детского блока.");
  }catch(e){pc?.close();pc=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$("startBtn").disabled=false;$("stopBtn").disabled=true;updateState();status("Не удалось запустить устройство: "+e.message)}
@@ -155,8 +155,8 @@ async function shareData(){if(!$("outgoing").value)return status("Сначала
 async function copyData(){try{await navigator.clipboard.writeText($("outgoing").value);status("Данные скопированы.")}catch(e){status("Копирование недоступно. Выделите данные вручную.")}}
 function stop(){
  closeScanner();$("qrPanel").hidden=true;pc?.close();pc=null;controlChannel=null;
- if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;remoteStream=null;$("preview").srcObject=null;
- $("startBtn").disabled=false;$("stopBtn").disabled=true;$("remoteFlipBtn").disabled=true;
+ if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;remoteStream=null;$("preview").srcObject=null;const audio=$("remoteAudio");if(audio)audio.srcObject=null;
+ $("startBtn").disabled=false;$("stopBtn").disabled=true;$("remoteFlipBtn").disabled=true;$("micBtn").disabled=true;$("torchBtn").hidden=true;
  $("incoming").value="";$("outgoing").value="";updateState();status("Устройство остановлено.");
 }
 document.querySelectorAll("[data-role]").forEach(b=>b.addEventListener("click",()=>{stop();setRole(b.dataset.role)}));
