@@ -180,6 +180,53 @@ $("screenDimBtn").onclick=()=>setScreenDim(!screenDimmed);$("screenDimOverlay").
 $("remoteFlipBtn").onclick=()=>sendCommand({type:"flip"});$("remoteQuality").onchange=e=>sendCommand({type:"quality",value:e.target.value});$("micBtn").onclick=()=>{remoteCameraMicEnabled=!remoteCameraMicEnabled;$("remoteMicLabel").textContent="Микрофон ребёнка: "+(remoteCameraMicEnabled?"вкл.":"выкл.");sendCommand({type:"mic",enabled:remoteCameraMicEnabled})};$("cameraMicBtn").onclick=()=>toggleMic();
 $("torchBtn").onclick=()=>setTorch(!torchEnabled);
 
-const preview=$("preview"),videoFrame=preview.parentElement;let fullscreenRecoveryTimer=null;async function recoverVideoAfterFullscreen(){if(fullscreenRecoveryTimer)clearTimeout(fullscreenRecoveryTimer);fullscreenRecoveryTimer=setTimeout(async()=>{fullscreenRecoveryTimer=null;const active=remoteStream||stream;if(active&&preview.srcObject!==active)preview.srcObject=active;try{if(preview.paused)await preview.play()}catch(e){status("Коснитесь видео, чтобы возобновить воспроизведение.")}adaptVideoFrame(preview);updateState()},180)}document.addEventListener("fullscreenchange",recoverVideoAfterFullscreen);document.addEventListener("webkitfullscreenchange",recoverVideoAfterFullscreen);preview.addEventListener("webkitendfullscreen",recoverVideoAfterFullscreen);preview.addEventListener("webkitbeginfullscreen",()=>{if(fullscreenRecoveryTimer)clearTimeout(fullscreenRecoveryTimer)});$("fullscreenBtn").onclick=async()=>{try{if(document.fullscreenElement||document.webkitFullscreenElement){if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen()}else if(videoFrame.requestFullscreen)await videoFrame.requestFullscreen();else if(videoFrame.webkitRequestFullscreen)videoFrame.webkitRequestFullscreen();else if(preview.webkitEnterFullscreen)preview.webkitEnterFullscreen();else status("Полноэкранный режим не поддерживается этим браузером.")}catch(e){status("Не удалось открыть полноэкранный режим: "+e.message)}};
+const preview=$("preview"),videoFrame=preview.parentElement;
+let fullscreenRecoveryTimers=[];
+function clearFullscreenRecovery(){fullscreenRecoveryTimers.forEach(clearTimeout);fullscreenRecoveryTimers=[]}
+function getPreviewStream(){
+ // The camera role previews its own camera stream; the parent role previews
+ // the remote camera stream. remoteStream may be audio-only on the camera role.
+ return role==="camera"?stream:remoteStream;
+}
+async function recoverVideoAfterFullscreen(){
+ clearFullscreenRecovery();
+ const delays=[0,180,500,1000];
+ delays.forEach(delay=>fullscreenRecoveryTimers.push(setTimeout(async()=>{
+  if(document.fullscreenElement||document.webkitFullscreenElement)return;
+  const active=getPreviewStream();
+  if(!active)return;
+  const videoTracks=active.getVideoTracks().filter(t=>t.readyState==="live");
+  if(!videoTracks.length)return;
+  // Safari may detach or pause the <video> when leaving native iOS fullscreen.
+  // Restore only the correct role-specific stream; never attach the parent's
+  // audio-only stream to the child camera preview.
+  if(preview.srcObject!==active)preview.srcObject=active;
+  preview.playsInline=true;
+  preview.setAttribute("playsinline","");
+  preview.setAttribute("webkit-playsinline","");
+  preview.muted=role==="camera";
+  try{if(preview.paused||preview.readyState<2)await preview.play()}
+  catch(e){status("Видео готово. Если оно не возобновилось, коснитесь окна видео один раз.")}
+  adaptVideoFrame(preview);updateState();
+ },delay)));
+}
+document.addEventListener("fullscreenchange",recoverVideoAfterFullscreen);
+document.addEventListener("webkitfullscreenchange",recoverVideoAfterFullscreen);
+preview.addEventListener("webkitendfullscreen",recoverVideoAfterFullscreen);
+preview.addEventListener("webkitbeginfullscreen",clearFullscreenRecovery);
+preview.addEventListener("webkitpresentationmodechanged",()=>{if(preview.webkitPresentationMode==="inline")recoverVideoAfterFullscreen()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)recoverVideoAfterFullscreen()});
+preview.addEventListener("loadedmetadata",()=>adaptVideoFrame(preview));
+preview.addEventListener("playing",updateState);
+$("fullscreenBtn").onclick=async()=>{try{
+ if(document.fullscreenElement||document.webkitFullscreenElement){
+  if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen();
+  recoverVideoAfterFullscreen();
+ }else if(preview.webkitEnterFullscreen){preview.webkitEnterFullscreen()}
+ else if(videoFrame.requestFullscreen)await videoFrame.requestFullscreen();
+ else if(videoFrame.webkitRequestFullscreen)videoFrame.webkitRequestFullscreen();
+ else status("Полноэкранный режим не поддерживается этим браузером.");
+ }catch(e){status("Не удалось открыть полноэкранный режим: "+e.message)}
+};
 setRole(role);updateState();
 })();
