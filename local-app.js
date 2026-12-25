@@ -104,17 +104,24 @@ function showQR(value, caption) {
   target.innerHTML = "";
   panel.hidden = false;
   $("qrCaption").textContent = caption;
-  if (!window.QRCode) { setStatus("Библиотека QR временно недоступна. Используйте ручной способ ниже."); return; }
   try {
-    if (!window.LZString) throw new Error("Не загрузилась библиотека сжатия QR.");
+    if (typeof window.qrcode !== "function") throw new Error("Библиотека QR не загрузилась. Проверьте интернет и обновите страницу.");
+    if (!window.LZString) throw new Error("Библиотека сжатия QR не загрузилась.");
     const packed = "LUMI1:" + LZString.compressToEncodedURIComponent(value);
-    new QRCode(target, {text:packed,width:300,height:300,colorDark:"#211d31",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.L});
-    setStatus("QR-код готов (" + packed.length + " символов). Покажите его второму iPhone.");
-    setTimeout(() => {
-      if (!target.querySelector("canvas, img")) setStatus("QR не удалось отрисовать. Проверьте интернет-соединение и перезагрузите страницу.");
-    }, 500);
+    const qr = window.qrcode(0, "L");
+    qr.addData(packed, "Byte");
+    qr.make();
+    target.innerHTML = qr.createSvgTag(6, 4);
+    const svg = target.querySelector("svg");
+    if (!svg) throw new Error("QR-библиотека не создала изображение.");
+    svg.style.width = "min(300px, 75vw)";
+    svg.style.height = "auto";
+    svg.style.display = "block";
+    svg.style.margin = "0 auto";
+    setStatus("QR-код готов. Покажите его второму iPhone.");
   } catch (e) {
-    setStatus("Не удалось создать QR: " + e.message);
+    target.innerHTML = "";
+    setStatus("Не удалось создать QR: " + (e && e.message ? e.message : String(e)));
   }
 }
 async function scanQR() {
