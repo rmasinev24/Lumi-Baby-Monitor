@@ -20,7 +20,7 @@ function setRole(next){
 function adaptVideoFrame(video){const frame=video?.closest(".local-video-frame");if(!frame)return;const w=video.videoWidth,h=video.videoHeight;if(!w||!h)return;frame.classList.toggle("portrait",h>w);frame.classList.toggle("landscape",w>=h)}
 function setScreenDim(value){screenDimmed=!!value;$("screenDimOverlay").hidden=!screenDimmed;$("screenDimLabel").textContent=screenDimmed?"Включить экран":"Затемнить экран";$("screenDimBtn").setAttribute("aria-pressed",String(screenDimmed));}
 function updateState(){
- const camera=stream?.getVideoTracks()[0],audio=stream?.getAudioTracks()[0];
+ const camera=(role==="camera"?stream?.getVideoTracks()[0]:remoteStream?.getVideoTracks()[0]),audio=(role==="camera"?stream?.getAudioTracks()[0]:remoteStream?.getAudioTracks()[0]);
  $("cameraState").textContent=camera?(camera.enabled?"Активна":"Выключена"):"Не запущена";
  $("microphoneState").textContent=audio?(audio.enabled?"Включён":"Выключен"):"Не запущен";
  $("connectionState").textContent=pc?.connectionState||"Не подключено";
@@ -244,10 +244,15 @@ $("fullscreenBtn").onclick=async()=>{try{
  if(document.fullscreenElement||document.webkitFullscreenElement){
   if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen();
   recoverVideoAfterFullscreen();
- }else if(preview.webkitEnterFullscreen){preview.webkitEnterFullscreen()}
- else if(videoFrame.requestFullscreen)await videoFrame.requestFullscreen();
+ }else{
+  const active=getPreviewStream();
+  const liveVideo=active?.getVideoTracks().some(t=>t.readyState==="live");
+  if(!liveVideo||preview.readyState<1){status(role==="parent"?"Видео пока не подключено. Запустите детский блок на втором устройстве и выполните сопряжение.":"Сначала запустите камеру детского блока.");return}
+  if(preview.webkitEnterFullscreen){preview.webkitEnterFullscreen()}
+  else if(videoFrame.requestFullscreen)await videoFrame.requestFullscreen();
  else if(videoFrame.webkitRequestFullscreen)videoFrame.webkitRequestFullscreen();
  else status("Полноэкранный режим не поддерживается этим браузером.");
+ }
  }catch(e){status("Не удалось открыть полноэкранный режим: "+e.message)}
 };
 setRole(role);updateState();
