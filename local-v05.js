@@ -10,15 +10,19 @@ function send(data){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stri
 function makePeer(){
  if(pc)pc.close();
  pc=new RTCPeerConnection({iceServers:[]});
- pc.onicecandidate=e=>{if(e.candidate)send({type:"ice",candidate:e.candidate})};
+ 
  pc.ontrack=e=>{remote=e.streams[0];$("video").srcObject=remote;$("video").muted=false;$("video").play().catch(()=>status("Нажмите на видео, чтобы включить звук."));$("soundBtn").disabled=false};
  pc.onconnectionstatechange=()=>status(pc.connectionState==="connected"?"Соединение установлено": "Соединение: "+pc.connectionState);
  pc.oniceconnectionstatechange=()=>{if(pc.iceConnectionState==="failed")status("Не удалось соединиться. Проверьте, что оба iPhone в одной Wi-Fi сети.")};
  return pc;
 }
+async function waitIce(){
+ if(pc.iceGatheringState==="complete")return;
+ await new Promise(resolve=>{const timer=setTimeout(resolve,18000);pc.addEventListener("icegatheringstatechange",()=>{if(pc.iceGatheringState==="complete"){clearTimeout(timer);resolve()}},{once:false})});
+}
 async function createOffer(){
  if(role!=="camera"||!pc||makingOffer)return;
- try{makingOffer=true;const offer=await pc.createOffer();await pc.setLocalDescription(offer);send({type:"offer",sdp:pc.localDescription})}catch(e){status("Ошибка создания соединения: "+e.message)}finally{makingOffer=false}
+ try{makingOffer=true;const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce();send({type:"offer",sdp:pc.localDescription})}catch(e){status("Ошибка создания соединения: "+e.message)}finally{makingOffer=false}
 }
 async function handle(data){
  try{
@@ -26,10 +30,9 @@ async function handle(data){
   if(data.type==="offer"&&role==="parent"){
    if(!pc)return;
    await pc.setRemoteDescription(data.sdp);
-   const answer=await pc.createAnswer();await pc.setLocalDescription(answer);send({type:"answer",sdp:pc.localDescription});return;
+   const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await waitIce();send({type:"answer",sdp:pc.localDescription});return;
   }
   if(data.type==="answer"&&role==="camera"){await pc.setRemoteDescription(data.sdp);return}
-  if(data.type==="ice"&&data.candidate){try{await pc.addIceCandidate(data.candidate)}catch(e){console.warn("ICE candidate",e)}}
  }catch(e){status("Ошибка согласования: "+e.message)}
 }
 async function start(){
