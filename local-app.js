@@ -1,7 +1,7 @@
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
-let role=localStorage.getItem("lumi-role")||"parent",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,receivedParts={},cameraFacing="environment",micEnabled=true,parentMicEnabled=true,remoteCameraMicEnabled=true,torchEnabled=false,screenDimmed=false,reconnectTimer=null,manualStop=false;
+let role=localStorage.getItem("lumi-role")||"parent",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,receivedParts={},cameraFacing="environment",micEnabled=false,parentMicEnabled=false,remoteCameraMicEnabled=false,torchEnabled=false,screenDimmed=false,reconnectTimer=null,manualStop=false;
 const SESSION_KEY="lumi-v1-session";
 const status=message=>{$("status").textContent=message};
 function saveRole(){try{localStorage.setItem("lumi-role",role);localStorage.setItem(SESSION_KEY,JSON.stringify({role,savedAt:Date.now()}))}catch{}}
@@ -61,10 +61,10 @@ async function prepare(){
   pc?.close();if(stream)stream.getTracks().forEach(t=>t.stop());setupPeer();
   const constraints=role==="camera"?{video:{facingMode:{ideal:cameraFacing},width:{ideal:1920},height:{ideal:1080}},audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}:{audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}};
   stream=await navigator.mediaDevices.getUserMedia(constraints);
-  stream.getTracks().forEach(t=>pc.addTrack(t,stream));
+  stream.getTracks().forEach(t=>{if(t.kind==="audio")t.enabled=false;pc.addTrack(t,stream)});
   if(role==="camera"){ $("preview").srcObject=stream;$("preview").muted=true;$("preview").onloadedmetadata=()=>adaptVideoFrame($("preview"));await $("preview").play().catch(()=>{});const caps=stream.getVideoTracks()[0]?.getCapabilities?.();$("torchBtn").hidden=!caps?.torch; }
   else $("preview").srcObject=null;
-  $("startBtn").disabled=true;$("stopBtn").disabled=false;micEnabled=true;parentMicEnabled=true;$("parentMicBtn").disabled=role!=="parent";updateState();status(role==="camera"?"Детский блок готов. Создайте QR для сопряжения.":"Родительский монитор готов. Отсканируйте QR детского блока.");
+  $("startBtn").disabled=true;$("stopBtn").disabled=false;micEnabled=false;parentMicEnabled=false;remoteCameraMicEnabled=false;$("cameraMicLabel").textContent="Микрофон ребёнка: выкл.";$("remoteMicLabel").textContent="Микрофон ребёнка: выкл.";$("parentMicLabel").textContent="Микрофон родителя: выкл.";$("parentMicBtn").disabled=role!=="parent";updateState();status("Устройство готово. Оба микрофона выключены — включите нужный вручную после подключения, чтобы избежать акустической обратной связи.");
  }catch(e){pc?.close();pc=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$("startBtn").disabled=false;$("stopBtn").disabled=true;updateState();status("Не удалось запустить устройство: "+e.message)}
 }
 function waitIce(){if(pc.iceGatheringState==="complete")return Promise.resolve();return new Promise(resolve=>{const timer=setTimeout(resolve,20000);pc.addEventListener("icegatheringstatechange",()=>{if(pc.iceGatheringState==="complete"){clearTimeout(timer);resolve()}})})}
@@ -155,7 +155,7 @@ function toggleMic(force,remote=false){
  if(remote){return sendCommand({type:"mic",enabled:!!force})}
  if(!stream)return;const t=stream.getAudioTracks()[0];if(!t)return;
  micEnabled=typeof force==="boolean"?force:!t.enabled;t.enabled=micEnabled;
- $("cameraMicLabel").textContent="Микрофон детского блока: "+(micEnabled?"вкл.":"выкл.");updateState()
+ $("cameraMicLabel").textContent="Микрофон ребёнка: "+(micEnabled?"вкл.":"выкл.");updateState()
 }
 async function setTorch(enabled){
  const track=stream?.getVideoTracks()[0],caps=track?.getCapabilities?.();if(!caps?.torch){status("Фонарик не поддерживается этой камерой.");return}
@@ -177,9 +177,9 @@ $("qrPrevBtn").onclick=()=>{if(qrIndex>0){qrIndex--;drawQR()}};$("qrNextBtn").on
 $("cancelScanBtn").onclick=closeScanner;$("flipBtn").onclick=switchCamera;$("qualitySelect").onchange=e=>setQuality(e.target.value);
 $("parentMicBtn").onclick=toggleParentMic;
 $("screenDimBtn").onclick=()=>setScreenDim(!screenDimmed);$("screenDimOverlay").onclick=()=>setScreenDim(false);
-$("remoteFlipBtn").onclick=()=>sendCommand({type:"flip"});$("remoteQuality").onchange=e=>sendCommand({type:"quality",value:e.target.value});$("micBtn").onclick=()=>{remoteCameraMicEnabled=!remoteCameraMicEnabled;$("remoteMicLabel").textContent="Микрофон детского блока: "+(remoteCameraMicEnabled?"вкл.":"выкл.");sendCommand({type:"mic",enabled:remoteCameraMicEnabled})};$("cameraMicBtn").onclick=()=>toggleMic();
+$("remoteFlipBtn").onclick=()=>sendCommand({type:"flip"});$("remoteQuality").onchange=e=>sendCommand({type:"quality",value:e.target.value});$("micBtn").onclick=()=>{remoteCameraMicEnabled=!remoteCameraMicEnabled;$("remoteMicLabel").textContent="Микрофон ребёнка: "+(remoteCameraMicEnabled?"вкл.":"выкл.");sendCommand({type:"mic",enabled:remoteCameraMicEnabled})};$("cameraMicBtn").onclick=()=>toggleMic();
 $("torchBtn").onclick=()=>setTorch(!torchEnabled);
 
-$("fullscreenBtn").onclick=async()=>{const frame=$("preview").parentElement;try{if(document.fullscreenElement)await document.exitFullscreen();else if(frame.requestFullscreen)await frame.requestFullscreen();else if($("preview").webkitEnterFullscreen)$("preview").webkitEnterFullscreen();else status("Полноэкранный режим не поддерживается этим браузером.")}catch(e){status("Не удалось открыть полноэкранный режим: "+e.message)}};
+const preview=$("preview"),videoFrame=preview.parentElement;let fullscreenRecoveryTimer=null;async function recoverVideoAfterFullscreen(){if(fullscreenRecoveryTimer)clearTimeout(fullscreenRecoveryTimer);fullscreenRecoveryTimer=setTimeout(async()=>{fullscreenRecoveryTimer=null;const active=remoteStream||stream;if(active&&preview.srcObject!==active)preview.srcObject=active;try{if(preview.paused)await preview.play()}catch(e){status("Коснитесь видео, чтобы возобновить воспроизведение.")}adaptVideoFrame(preview);updateState()},180)}document.addEventListener("fullscreenchange",recoverVideoAfterFullscreen);document.addEventListener("webkitfullscreenchange",recoverVideoAfterFullscreen);preview.addEventListener("webkitendfullscreen",recoverVideoAfterFullscreen);preview.addEventListener("webkitbeginfullscreen",()=>{if(fullscreenRecoveryTimer)clearTimeout(fullscreenRecoveryTimer)});$("fullscreenBtn").onclick=async()=>{try{if(document.fullscreenElement||document.webkitFullscreenElement){if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen()}else if(videoFrame.requestFullscreen)await videoFrame.requestFullscreen();else if(videoFrame.webkitRequestFullscreen)videoFrame.webkitRequestFullscreen();else if(preview.webkitEnterFullscreen)preview.webkitEnterFullscreen();else status("Полноэкранный режим не поддерживается этим браузером.")}catch(e){status("Не удалось открыть полноэкранный режим: "+e.message)}};
 setRole(role);updateState();
 })();
