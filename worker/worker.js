@@ -10,7 +10,7 @@ export class Room {
     if (request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket required", {status:426});
     const room = (url.searchParams.get("room") || "").toUpperCase();
     const role = url.searchParams.get("role");
-    if (!/^[A-Z0-9]{6}$/.test(room) || !["camera","parent"].includes(role)) return new Response("Invalid room or role", {status:400});
+    if (!/^[A-Z0-9]{12}$/.test(room) || !["camera","parent"].includes(role)) return new Response("Invalid room or role", {status:400});
     const pair = new WebSocketPair();
     const client = pair[0], server = pair[1];
     server.accept();
