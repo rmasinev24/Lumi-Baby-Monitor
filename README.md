@@ -47,7 +47,7 @@ Lumi Baby — дополнительный инструмент наблюден
 
 ## Разработка
 
-Основная страница — `index.html`; приложение использует `local-app.js`, `styles.css`, `manifest.webmanifest` и SVG-значок в `assets/icon.svg`.
+Основная страница — `index.html`; приложение использует `local-app.js`, `styles.css`, `manifest.webmanifest` и SVG-значок в `assets/icon.svg`, а PNG-значок для iOS в `assets/apple-touch-icon.png`.
 
 Для локального просмотра интерфейса:
 
