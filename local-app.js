@@ -1,7 +1,7 @@
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
-let role=localStorage.getItem("lumi-role")||"parent",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,receivedParts={},cameraFacing="environment",micEnabled=true,remoteCameraMicEnabled=true,torchEnabled=false,reconnectTimer=null,reconnectAttempts=0,manualStop=false;
+let role=localStorage.getItem("lumi-role")||"parent",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,receivedParts={},cameraFacing="environment",micEnabled=true,remoteCameraMicEnabled=true,torchEnabled=false,reconnectTimer=null,manualStop=false;
 const SESSION_KEY="lumi-pre-release-session";
 const status=message=>{$("status").textContent=message};
 function saveRole(){try{localStorage.setItem("lumi-role",role);localStorage.setItem(SESSION_KEY,JSON.stringify({role,savedAt:Date.now()}))}catch{}}
