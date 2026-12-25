@@ -1,204 +1,49 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lumi Local Audio Test</title>
-<style>
-*{box-sizing:border-box}
-body{font:15px system-ui;background:#f3f0fa;color:#292638;padding:18px;max-width:600px;margin:auto}
-h2{font-size:24px}
-button,textarea{width:100%;padding:14px;margin:7px 0;border-radius:13px;border:1px solid #ddd;font:inherit}
-button{background:#8876c5;color:white;border:0;font-weight:700}
-button:disabled{opacity:.4}
-textarea{height:110px;background:white;font-size:10px;overflow-wrap:anywhere}
-video{width:100%;background:#222;border-radius:14px;margin-top:8px;min-height:180px}
-.card{background:white;padding:15px;border-radius:17px;margin:14px 0}
-small{color:#777}
-.status{padding:12px;background:#eeeaf7;border-radius:12px}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f2fb">
+  <meta name="description" content="Lumi Baby Monitor — приватная видеоняня для семьи">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./assets/icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+  <title>Lumi Baby Monitor</title>
 </head>
 <body>
-<h2>☾ Lumi Local Test 2</h2>
-<p class="status" id="status">Выберите роль устройства</p>
-
-<div class="card">
-<button id="camera">Я — камера (iPhone 11)</button>
-<button id="parent">Я — монитор (iPhone 15 Pro)</button>
-<video id="video" autoplay playsinline muted></video>
-</div>
-
-<div class="card">
-<h3>Передача соединения</h3>
-<button id="create">1. Создать данные</button>
-<textarea id="out" placeholder="Здесь появятся данные"></textarea>
-<button id="share">Поделиться данными через iPhone</button>
-<button id="copy">Скопировать данные</button>
-</div>
-
-<div class="card">
-<h3>Получение данных</h3>
-<textarea id="input" placeholder="Вставьте данные второго телефона"></textarea>
-<button id="apply">2. Применить данные</button>
-</div>
-
-<script>
-const $=id=>document.getElementById(id);
-let pc=null,stream=null,role="",remoteAudio=null;
-
-function status(t){$("status").textContent=t}
-
-function attachAudio(s){
-  if(!remoteAudio){
-    remoteAudio=document.createElement("audio");
-    remoteAudio.autoplay=true;
-    remoteAudio.playsInline=true;
-    document.body.appendChild(remoteAudio);
-  }
-  remoteAudio.srcObject=s;
-  remoteAudio.play().catch(()=>status("Нажмите на страницу для разрешения звука"));
-}
-
-async function waitIce(){
-  if(pc.iceGatheringState==="complete")return;
-  await new Promise(resolve=>{
-    const timer=setTimeout(resolve,20000);
-    pc.addEventListener("icegatheringstatechange",()=>{
-      if(pc.iceGatheringState==="complete"){
-        clearTimeout(timer);resolve();
-      }
-    });
-  });
-}
-
-async function setup(){
-  if(pc)pc.close();
-  pc=new RTCPeerConnection({
-    iceServers:[{urls:"stun:stun.l.google.com:19302"}]
-  });
-
-  pc.onconnectionstatechange=()=>{
-    status("WebRTC: "+pc.connectionState);
-  };
-
-  pc.oniceconnectionstatechange=()=>{
-    console.log("ICE:",pc.iceConnectionState);
-  };
-
-  pc.ontrack=e=>{
-    const s=e.streams[0];
-    if(!s)return;
-
-    if(role==="parent"){
-      $("video").srcObject=s;
-      $("video").muted=false;
-      $("video").play().catch(()=>status("Нажмите на видео для звука"));
-    }else{
-      attachAudio(s);
-    }
-  };
-
-  const constraints=role==="camera"
-    ? {video:true,audio:{
-        echoCancellation:true,
-        noiseSuppression:true,
-        autoGainControl:true
-      }}
-    : {audio:{
-        echoCancellation:true,
-        noiseSuppression:true,
-        autoGainControl:true
-      }};
-
-  stream=await navigator.mediaDevices.getUserMedia(constraints);
-
-  if(role==="camera"){
-    $("video").srcObject=stream;
-    $("video").muted=true;
-    $("video").play().catch(()=>{});
-  }
-
-  stream.getTracks().forEach(t=>pc.addTrack(t,stream));
-}
-
-$("camera").onclick=async()=>{
-  try{
-    role="camera";
-    await setup();
-    status("Камера и микрофон готовы");
-  }catch(e){status("Ошибка: "+e.message)}
-};
-
-$("parent").onclick=async()=>{
-  try{
-    role="parent";
-    await setup();
-    status("Монитор и микрофон готовы");
-  }catch(e){status("Ошибка: "+e.message)}
-};
-
-$("create").onclick=async()=>{
-  try{
-    if(!pc)throw Error("Сначала выберите роль");
-
-    if(role==="camera"){
-      const offer=await pc.createOffer();
-      await pc.setLocalDescription(offer);
-    }else{
-      const answer=await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-    }
-
-    status("Собираем сетевые данные...");
-    await waitIce();
-
-    $("out").value=JSON.stringify(pc.localDescription);
-    status("Данные готовы к передаче");
-  }catch(e){status("Ошибка: "+e.message)}
-};
-
-$("apply").onclick=async()=>{
-  try{
-    if(!pc)throw Error("Сначала выберите роль");
-
-    const desc=JSON.parse($("input").value);
-    await pc.setRemoteDescription(desc);
-
-    if(role==="parent" && desc.type==="offer"){
-      status("Предложение принято. Создайте ответ.");
-    }else if(role==="camera" && desc.type==="answer"){
-      status("Ответ принят. Устанавливаем соединение...");
-    }else{
-      status("Данные применены");
-    }
-  }catch(e){status("Ошибка: "+e.message)}
-};
-
-$("share").onclick=async()=>{
-  const value=$("out").value;
-  if(!value)return status("Сначала создайте данные");
-  try{
-    if(navigator.share){
-      await navigator.share({
-        title:"Lumi Local Connection",
-        text:value
-      });
-    }else{
-      await navigator.clipboard.writeText(value);
-      status("Скопировано. Можно вставить на втором iPhone.");
-    }
-  }catch(e){
-    if(e.name!=="AbortError")status("Не удалось поделиться: "+e.message);
-  }
-};
-
-$("copy").onclick=async()=>{
-  try{
-    await navigator.clipboard.writeText($("out").value);
-    status("Данные скопированы");
-  }catch(e){status("Ошибка копирования")}
-};
-</script>
+  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Lumi Baby"><span class="brand-mark">☾</span><span><b>Lumi Baby</b><small>little moments, safely watched</small></span></a>
+      <div class="header-actions"><span class="version">0.2.0</span><button class="icon-btn" id="themeBtn" aria-label="Переключить тему">☼</button></div>
+    </header>
+    <section class="welcome"><div><p class="eyebrow">YOUR LITTLE ONE, CLOSE TO YOU</p><h1>Комната <span>Мирославы</span></h1><p class="subline">Тихо, уютно и всегда на связи.</p></div><div class="moon-art" aria-hidden="true"><span>☾</span><i>✦</i><em>·</em></div></section>
+    <nav class="mode-switch" aria-label="Режим приложения"><button class="mode-tab active" data-mode="parent"><span>◉</span> Родитель</button><button class="mode-tab" data-mode="camera"><span>▣</span> Камера</button></nav>
+    <section class="panel active" id="parentPanel">
+      <div class="panel-heading"><div><p class="eyebrow">PARENT STATION</p><h2>Монитор малыша</h2></div><span class="status-pill" id="parentStatus"><i></i> Не подключено</span></div>
+      <div class="video-card"><video id="remoteVideo" autoplay playsinline></video><div class="video-placeholder" id="videoPlaceholder"><div class="placeholder-icon">☾</div><b>Здесь появится Мирослава</b><span>Подключите камеру с другого устройства</span></div><div class="video-overlay top"><span class="live-dot"></span><span id="liveLabel">ОЖИДАНИЕ</span><span class="video-time" id="elapsed">00:00</span></div><div class="video-overlay bottom"><span>⌁ <span id="connectionQuality">Ожидаем соединение</span></span><button id="fullscreenBtn" class="mini-glass">⛶</button></div></div>
+      <div class="quick-controls"><button class="control-tile" id="soundBtn"><span class="tile-icon">♫</span><b>Звук</b><small>Включён</small></button><button class="control-tile" id="talkBtn"><span class="tile-icon">🎙</span><b>Говорить</b><small>Нажмите для связи</small></button><button class="control-tile" id="nightBtn"><span class="tile-icon">☾</span><b>Ночной режим</b><small>Мягкий экран</small></button></div>
+      <div class="connect-card"><div class="section-title"><div><p class="eyebrow">SECURE CONNECTION</p><h3>Подключить камеру</h3></div><span class="lock">♢</span></div><p class="hint">На iPhone 11 откройте режим «Камера» и введите его код ниже.</p><label for="peerCode">Код камеры</label><div class="code-row"><input id="peerCode" type="text" placeholder="Например, A7K9PQ" autocomplete="off" autocapitalize="characters"><button class="primary-btn" id="connectBtn">Подключить</button></div><p class="micro" id="connectMessage">Код отображается на устройстве-камере.</p></div>
+    </section>
+    <section class="panel" id="cameraPanel">
+      <div class="panel-heading"><div><p class="eyebrow">CAMERA STATION</p><h2>Камера Мирославы</h2></div><span class="status-pill" id="cameraStatus"><i></i> Не запущена</span></div>
+      <div class="video-card camera-preview"><video id="localVideo" autoplay playsinline muted></video><div class="video-placeholder" id="cameraPlaceholder"><div class="placeholder-icon">⌁</div><b>Камера ещё не запущена</b><span>Разрешите доступ к камере и микрофону</span></div><div class="video-overlay top"><span class="live-dot"></span><span>ПРЕДПРОСМОТР</span></div></div>
+      <div class="camera-actions"><button class="primary-btn wide" id="startCameraBtn">Запустить камеру</button><button class="secondary-btn wide" id="stopCameraBtn" disabled>Остановить</button></div>
+      <div class="pair-card"><div class="section-title"><div><p class="eyebrow">PAIR YOUR DEVICES</p><h3>Код подключения</h3></div><span class="lock">⌘</span></div><div class="pair-code" id="myPeerId">Сначала запустите камеру</div><div class="pair-actions"><button class="secondary-btn" id="copyCodeBtn" disabled>Скопировать код</button><button class="secondary-btn" id="showQrBtn" disabled>Показать QR</button></div><div class="qr-wrap hidden" id="qrWrap"><div id="qrCode"></div><small>Отсканируйте QR-код на родительском устройстве</small></div></div>
+      <div class="privacy-note"><span>♧</span><p><b>Приватность прежде всего.</b> Сигнализационный сервер передаёт только данные для установления связи. Видео и звук передаются через WebRTC напрямую, если сеть это позволяет.</p></div>
+    </section>
+    <section class="lower-grid">
+      <article class="info-card"><div class="card-icon lavender">♫</div><div><b>Звуковая активность</b><p id="soundActivity">Ожидание аудиопотока</p></div><span class="tiny-state" id="soundState">—</span><div class="meter"><i id="soundMeter"></i></div></article>
+      <article class="info-card"><div class="card-icon peach">✧</div><div><b>Движение в кадре</b><p id="motionActivity">Ожидание камеры</p></div><span class="tiny-state" id="motionState">—</span><div class="meter peach-meter"><i id="motionMeter"></i></div></article>
+    </section>
+    <section class="event-card"><div class="section-title"><div><p class="eyebrow">RECENT ACTIVITY</p><h3>События</h3></div><button class="text-btn" id="clearEventsBtn">Очистить</button></div><div id="eventsList" class="events-list"><div class="empty-event">Пока событий нет. Здесь появятся уведомления о соединении и активности.</div></div></section>
+    <footer><span>Made with ♡ for Miroslava</span><span>Lumi Baby Monitor · 0.2.0</span></footer>
+  </main>
+  <div class="toast" id="toast" role="status"></div>
+  <div class="modal hidden" id="qrModal" role="dialog" aria-modal="true" aria-label="QR-код"><div class="modal-card"><button class="close-btn" id="closeQrBtn">×</button><p class="eyebrow">PAIR DEVICE</p><h2>Подключение Lumi</h2><div id="qrModalCode"></div><p>Откройте Lumi Baby на втором iPhone и введите код камеры.</p><b id="qrModalId"></b></div></div>
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="./app.js?v=0.3.0"></script>
 </body>
 </html>
