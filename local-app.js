@@ -105,23 +105,26 @@ function showQR(value, caption) {
   panel.hidden = false;
   $("qrCaption").textContent = caption;
   try {
-    if (typeof window.qrcode !== "function") throw new Error("Библиотека QR не загрузилась. Проверьте интернет и обновите страницу.");
-    if (!window.LZString) throw new Error("Библиотека сжатия QR не загрузилась.");
+    if (typeof window.qrcode !== "function") throw new Error("QR-библиотека не загрузилась. Проверьте подключение к интернету.");
+    if (!window.LZString) throw new Error("Библиотека сжатия не загрузилась.");
     const packed = "LUMI1:" + LZString.compressToEncodedURIComponent(value);
     const qr = window.qrcode(0, "L");
     qr.addData(packed, "Byte");
     qr.make();
-    target.innerHTML = qr.createSvgTag(6, 4);
-    const svg = target.querySelector("svg");
-    if (!svg) throw new Error("QR-библиотека не создала изображение.");
-    svg.style.width = "min(300px, 75vw)";
-    svg.style.height = "auto";
-    svg.style.display = "block";
-    svg.style.margin = "0 auto";
+    target.innerHTML = qr.createImgTag(6, 4);
+    const img = target.querySelector("img");
+    if (!img) throw new Error("Библиотека не вернула изображение QR.");
+    img.alt = "QR-код для подключения Lumi Baby";
+    img.style.width = "min(300px, 75vw)";
+    img.style.height = "auto";
+    img.style.imageRendering = "pixelated";
+    img.style.display = "block";
+    img.style.margin = "0 auto";
     setStatus("QR-код готов. Покажите его второму iPhone.");
   } catch (e) {
-    target.innerHTML = "";
-    setStatus("Не удалось создать QR: " + (e && e.message ? e.message : String(e)));
+    target.innerHTML = '<div class="qr-error"></div>';
+    target.querySelector(".qr-error").textContent = "Ошибка QR: " + (e && e.message ? e.message : String(e));
+    setStatus("Не удалось создать QR-код. Подробности показаны в блоке подключения.");
   }
 }
 async function scanQR() {
