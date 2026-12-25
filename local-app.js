@@ -7,6 +7,8 @@ function setRole(next) {
   role = next;
   document.querySelectorAll("[data-role]").forEach(b => b.classList.toggle("active", b.dataset.role === role));
   $("roleTitle").textContent = role === "camera" ? "Камера Мирославы" : "Родительский монитор";
+  $("createQrBtn").hidden = role !== "camera";
+  $("scanBtn").textContent = role === "camera" ? "Сканировать QR ответа" : "Сканировать QR камеры";
   $("roleHelp").textContent = role === "camera"
     ? "iPhone 11: подготовьте камеру, создайте предложение и отправьте его родителю."
     : "iPhone 15 Pro: подготовьте монитор, вставьте предложение камеры и создайте ответ.";
@@ -133,6 +135,7 @@ async function scanQR() {
       scanFrame = requestAnimationFrame(tick);
     };
     scanFrame = requestAnimationFrame(tick);
+    $("scanCaption").textContent = role === "camera" ? "Наведите камеру на QR-ответ с iPhone 15 Pro." : "Наведите камеру на QR-предложение с iPhone 11.";
     setStatus("Наведите камеру на QR-код второго iPhone.");
   } catch (e) { closeScanner(); setStatus("Не удалось запустить сканер: " + e.message); }
 }
@@ -189,6 +192,7 @@ $("applyBtn").onclick = applyData;
 $("shareBtn").onclick = shareData;
 $("copyBtn").onclick = copyData;
 $("scanBtn").onclick = scanQR;
+$("createQrBtn").onclick = createData;
 $("cancelScanBtn").onclick = closeScanner;
 setRole("parent");
 })();
