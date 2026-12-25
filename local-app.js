@@ -46,19 +46,28 @@ function attachRemote(s){
  if(!remoteStream)remoteStream=new MediaStream();
  const incoming=s instanceof MediaStream?s.getTracks():[s];
  incoming.forEach(track=>{if(!remoteStream.getTracks().some(t=>t.id===track.id))remoteStream.addTrack(track)});
- if(role==="camera"){
-  let audio=$("remoteAudio");if(!audio){audio=document.createElement("audio");audio.id="remoteAudio";audio.autoplay=true;audio.playsInline=true;audio.setAttribute("playsinline","");document.body.appendChild(audio)}
-  // The child device receives the parent's microphone only; keep it out of the camera preview.
-  const audioOnly=new MediaStream(remoteStream.getAudioTracks());
-  audio.srcObject=audioOnly;audio.volume=1;audio.play().catch(()=>status("Коснитесь страницы, чтобы включить звук родительского монитора."));
- }else{
+ // Keep remote audio separate from the preview element. On iOS Safari,
+ // an unmuted video element may refuse autoplay and leave the camera view black.
+ let audio=$("remoteAudio");
+ if(!audio){
+  audio=document.createElement("audio");audio.id="remoteAudio";audio.autoplay=true;
+  audio.playsInline=true;audio.setAttribute("playsinline","");document.body.appendChild(audio);
+ }
+ const audioTracks=remoteStream.getAudioTracks().filter(t=>t.readyState==="live");
+ audio.srcObject=new MediaStream(audioTracks);
+ audio.volume=1;
+ audio.play().catch(()=>status("Звук готов. Коснитесь страницы, чтобы включить воспроизведение."));
+ if(role==="parent"){
   const video=$("preview");
   video.playsInline=true;video.setAttribute("playsinline","");video.setAttribute("webkit-playsinline","");
-  video.muted=false;
-  if(video.srcObject!==remoteStream)video.srcObject=remoteStream;
-  video.onloadedmetadata=()=>adaptVideoFrame(video);
-  const tryPlay=()=>video.play().then(()=>{adaptVideoFrame(video);updateState()}).catch(()=>status("Видеопоток получен. Коснитесь окна видео, чтобы запустить воспроизведение."));
-  tryPlay();
+  video.muted=true;
+  const videoTracks=remoteStream.getVideoTracks().filter(t=>t.readyState==="live");
+  if(videoTracks.length){
+   const videoOnly=new MediaStream(videoTracks);
+   if(!(video.srcObject instanceof MediaStream)||video.srcObject.getVideoTracks().map(t=>t.id).join(",")!==videoTracks.map(t=>t.id).join(","))video.srcObject=videoOnly;
+   video.onloadedmetadata=()=>adaptVideoFrame(video);
+   video.play().then(()=>{adaptVideoFrame(video);updateState()}).catch(()=>status("Видео получено. Коснитесь окна видео, чтобы запустить воспроизведение."));
+  }
  }
 }
 function setupPeer(){
