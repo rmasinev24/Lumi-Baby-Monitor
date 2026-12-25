@@ -24,7 +24,7 @@ function updateState(){
  $("cameraState").textContent=camera?(camera.enabled?"Активна":"Выключена"):"Не запущена";
  $("microphoneState").textContent=audio?(audio.enabled?"Включён":"Выключен"):"Не запущен";
  $("connectionState").textContent=pc?.connectionState||"Не подключено";
- $("networkState").textContent=pc?.iceConnectionState||"Ожидание";
+ $("networkState").textContent=pc?.iceConnectionState||"Ожидание";if($("rtcState"))$("rtcState").textContent=pc?.connectionState||"Не подключено";if($("telemetryPulse"))$("telemetryPulse").style.background=pc?.connectionState==="connected"?"#62bd91":pc?.connectionState==="connecting"?"#e5b66b":"#b9b4c6";
  $("parentMicLabel").textContent="Микрофон родителя: "+(parentMicEnabled?"вкл.":"выкл.");
 }
 function setControlChannel(channel){
@@ -50,7 +50,7 @@ function attachRemote(s){
 }
 function setupPeer(){
  pc=new RTCPeerConnection({iceServers:[]});
- pc.onconnectionstatechange=()=>{updateState();status("Состояние соединения: "+pc.connectionState)};
+ pc.onconnectionstatechange=()=>{updateState();status(pc.connectionState==="connected"?"Соединение установлено. Оба микрофона выключены — включите нужный вручную.":"Состояние соединения: "+pc.connectionState)};
  pc.oniceconnectionstatechange=updateState;
  pc.ontrack=e=>{if(e.streams[0])attachRemote(e.streams[0])};
  pc.ondatachannel=e=>setControlChannel(e.channel);
