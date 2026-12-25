@@ -1,7 +1,7 @@
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
-let role = "parent", pc = null, stream = null, remoteStream = null;
+let role = "parent", pc = null, stream = null, remoteStream = null, scanStream = null, scanFrame = null;
 const setStatus = message => $("status").textContent = message;
 function setRole(next) {
   role = next;
@@ -83,7 +83,7 @@ async function createData() {
     setStatus("Собираем локальные ICE-кандидаты...");
     await waitIce();
     $("outgoing").value = JSON.stringify(pc.localDescription);
-    setStatus(role === "camera" ? "Предложение готово. Отправьте его родителю." : "Ответ готов. Отправьте его камере.");
+    setStatus(role === "camera" ? "Предложение готово. Покажите QR-код родителю." : "Ответ готов. Покажите QR-код камере.");\n    showQR($("outgoing").value, role === "camera" ? "Отсканируйте этот код на iPhone родителя." : "Отсканируйте этот код на iPhone камеры.");
   } catch (error) { setStatus("Ошибка: " + error.message); }
 }
 async function applyData() {
@@ -95,6 +95,63 @@ async function applyData() {
     await pc.setRemoteDescription(desc);
     setStatus(role === "parent" ? "Предложение принято. Теперь нажмите «Создать данные соединения»." : "Ответ принят. Устанавливаем прямое соединение...");
   } catch (error) { setStatus("Не удалось применить данные: " + error.message); }
+}
+function showQR(value, caption) {
+  const panel = $("qrPanel"), target = $("qrCode");
+  target.innerHTML = "";
+  panel.hidden = false;
+  $("qrCaption").textContent = caption;
+  if (!window.QRCode) { setStatus("Библиотека QR временно недоступна. Используйте ручной способ ниже."); return; }
+  try { new QRCode(target, {text:value,width:260,height:260,colorDark:"#211d31",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.L}); }
+  catch (e) { setStatus("Данные слишком объёмные для одного QR-кода. Используйте ручной способ."); }
+}
+async function scanQR() {
+  if (!window.jsQR) { setStatus("Сканер QR временно недоступен. Используйте ручной способ."); return; }
+  $("scanPanel").hidden = false;
+  $("scanBtn").disabled = true;
+  const video = $("scanVideo");
+  try {
+    if (role === "camera") {
+      if (!stream || !stream.getVideoTracks().length) throw new Error("Сначала подготовьте камеру.");
+      video.srcObject = stream;
+    } else {
+      scanStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+      video.srcObject = scanStream;
+    }
+    await video.play();
+    const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", {willReadFrequently:true});
+    const tick = () => {
+      if ($("scanPanel").hidden) return;
+      if (video.readyState >= 2) {
+        canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+        ctx.drawImage(video,0,0,canvas.width,canvas.height);
+        const frame = ctx.getImageData(0,0,canvas.width,canvas.height);
+        const code = window.jsQR(frame.data,frame.width,frame.height,{inversionAttempts:"attemptBoth"});
+        if (code && code.data) { finishScan(code.data); return; }
+      }
+      scanFrame = requestAnimationFrame(tick);
+    };
+    scanFrame = requestAnimationFrame(tick);
+    setStatus("Наведите камеру на QR-код второго iPhone.");
+  } catch (e) { closeScanner(); setStatus("Не удалось запустить сканер: " + e.message); }
+}
+async function finishScan(value) {
+  closeScanner();
+  $("incoming").value = value;
+  try {
+    await applyData();
+    if (role === "parent") await createData();
+    else setStatus("Ответ получен. Устанавливаем прямое соединение...");
+  } catch (e) { setStatus("Ошибка сканирования: " + e.message); }
+}
+function closeScanner() {
+  if (scanFrame) cancelAnimationFrame(scanFrame);
+  scanFrame = null;
+  if (scanStream) scanStream.getTracks().forEach(t=>t.stop());
+  scanStream = null;
+  $("scanVideo").srcObject = null;
+  $("scanPanel").hidden = true;
+  $("scanBtn").disabled = false;
 }
 async function shareData() {
   const value = $("outgoing").value;
@@ -108,7 +165,7 @@ async function copyData() {
   try { await navigator.clipboard.writeText($("outgoing").value); setStatus("Данные скопированы."); }
   catch { setStatus("Не удалось скопировать данные."); }
 }
-function stop() {
+function stop() {\n  closeScanner();\n  $("qrPanel").hidden = true;
   if (pc) pc.close();
   pc = null;
   if (stream) stream.getTracks().forEach(t => t.stop());
@@ -127,6 +184,6 @@ $("stopBtn").onclick = stop;
 $("createBtn").onclick = createData;
 $("applyBtn").onclick = applyData;
 $("shareBtn").onclick = shareData;
-$("copyBtn").onclick = copyData;
+$("copyBtn").onclick = copyData;\n$("scanBtn").onclick = scanQR;\n$("cancelScanBtn").onclick = closeScanner;
 setRole("parent");
 })();
