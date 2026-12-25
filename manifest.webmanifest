@@ -1,7 +1,7 @@
 {
   "name": "Lumi Baby Monitor",
   "short_name": "Lumi Baby",
-  "description": "Private family baby monitor",
+  "description": "Lumi Baby Monitor — семейная видеоняня",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
