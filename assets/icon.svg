@@ -4,8 +4,8 @@
 <circle cx="256" cy="256" r="196" fill="#fff" opacity=".07"/>
 <circle cx="218" cy="270" r="151" fill="url(#orb)"/>
 <circle cx="292" cy="199" r="137" fill="#9886d1"/>
-<path d="m389 95 13 35 35 13-35 13-13 35-13-35-35-13 35-13 13-35Z" fill="#fff"/>
-<path d="m112 112 7 19 19 7-19 7-7 19-7-19-19-7 19-7 7-19Z" fill="#fff" opacity=".95"/>
-<path d="m367 348 8 22 22 8-22 8-8 22-8-22-22-8 22-8 8-22Z" fill="#fff" opacity=".9"/>
-<circle cx="117" cy="346" r="6" fill="#fff"/><circle cx="352" cy="84" r="5" fill="#fff"/><circle cx="418" cy="270" r="4" fill="#fff"/>
+<path d="m62 62 16 43 43 16-43 16-16 43-16-43-43-16 43-16 16-43Z" fill="#fff"/>
+<path d="m448 340 13 35 35 13-35 13-13 35-13-35-35-13 35-13 13-35Z" fill="#fff"/>
+<path d="m438 54 8 22 22 8-22 8-8 22-8-22-22-8 22-8 8-22Z" fill="#fff" opacity=".95"/>
+<circle cx="76" cy="405" r="6" fill="#fff"/><circle cx="421" cy="245" r="4" fill="#fff"/>
 </svg>
