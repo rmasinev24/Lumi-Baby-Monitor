@@ -83,7 +83,8 @@ async function createData() {
     setStatus("Собираем локальные ICE-кандидаты...");
     await waitIce();
     $("outgoing").value = JSON.stringify(pc.localDescription);
-    setStatus(role === "camera" ? "Предложение готово. Покажите QR-код родителю." : "Ответ готов. Покажите QR-код камере.");\n    showQR($("outgoing").value, role === "camera" ? "Отсканируйте этот код на iPhone родителя." : "Отсканируйте этот код на iPhone камеры.");
+    setStatus(role === "camera" ? "Предложение готово. Покажите QR-код родителю." : "Ответ готов. Покажите QR-код камере.");
+    showQR($("outgoing").value, role === "camera" ? "Отсканируйте этот код на iPhone родителя." : "Отсканируйте этот код на iPhone камеры.");
   } catch (error) { setStatus("Ошибка: " + error.message); }
 }
 async function applyData() {
@@ -165,7 +166,9 @@ async function copyData() {
   try { await navigator.clipboard.writeText($("outgoing").value); setStatus("Данные скопированы."); }
   catch { setStatus("Не удалось скопировать данные."); }
 }
-function stop() {\n  closeScanner();\n  $("qrPanel").hidden = true;
+function stop() {
+  closeScanner();
+  $("qrPanel").hidden = true;
   if (pc) pc.close();
   pc = null;
   if (stream) stream.getTracks().forEach(t => t.stop());
@@ -184,6 +187,8 @@ $("stopBtn").onclick = stop;
 $("createBtn").onclick = createData;
 $("applyBtn").onclick = applyData;
 $("shareBtn").onclick = shareData;
-$("copyBtn").onclick = copyData;\n$("scanBtn").onclick = scanQR;\n$("cancelScanBtn").onclick = closeScanner;
+$("copyBtn").onclick = copyData;
+$("scanBtn").onclick = scanQR;
+$("cancelScanBtn").onclick = closeScanner;
 setRole("parent");
 })();
