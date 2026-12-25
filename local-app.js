@@ -165,7 +165,7 @@ $("startBtn").onclick=prepare;$("stopBtn").onclick=stop;$("createQrBtn").onclick
 $("createBtn").onclick=createData;$("applyBtn").onclick=applyData;$("shareBtn").onclick=shareData;$("copyBtn").onclick=copyData;
 $("qrPrevBtn").onclick=()=>{if(qrIndex>0){qrIndex--;drawQR()}};$("qrNextBtn").onclick=()=>{if(qrIndex<qrParts.length-1){qrIndex++;drawQR()}};
 $("cancelScanBtn").onclick=closeScanner;$("flipBtn").onclick=switchCamera;$("qualitySelect").onchange=e=>setQuality(e.target.value);
-$("remoteFlipBtn").onclick=()=>sendCommand({type:"flip"});$("micBtn").onclick=()=>{toggleMic();sendCommand({type:"mic",enabled:micEnabled})};
+$("remoteFlipBtn").onclick=()=>sendCommand({type:"flip"});$("remoteQuality").onchange=e=>sendCommand({type:"quality",value:e.target.value});$("micBtn").onclick=()=>{toggleMic();sendCommand({type:"mic",enabled:micEnabled})};
 $("torchBtn").onclick=()=>setTorch(!torchEnabled);
 $("volume").oninput=e=>{const v=$("preview");v.volume=Number(e.target.value);const a=$("remoteAudio");if(a)a.volume=v.volume};
 $("fullscreenBtn").onclick=async()=>{const frame=$("preview").parentElement;try{if(document.fullscreenElement)await document.exitFullscreen();else if(frame.requestFullscreen)await frame.requestFullscreen();else if($("preview").webkitEnterFullscreen)$("preview").webkitEnterFullscreen();else status("Полноэкранный режим не поддерживается этим браузером.")}catch(e){status("Не удалось открыть полноэкранный режим: "+e.message)}};
