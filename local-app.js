@@ -1,7 +1,7 @@
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
-let role=localStorage.getItem("lumi-role")||"parent",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,receivedParts={},cameraFacing="environment",micEnabled=true,remoteCameraMicEnabled=true,torchEnabled=false,reconnectTimer=null,manualStop=false;
+let role=localStorage.getItem("lumi-role")||"parent",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,receivedParts={},cameraFacing="environment",micEnabled=true,parentMicEnabled=true,remoteCameraMicEnabled=true,torchEnabled=false,reconnectTimer=null,manualStop=false;
 const SESSION_KEY="lumi-pre-release-session";
 const status=message=>{$("status").textContent=message};
 function saveRole(){try{localStorage.setItem("lumi-role",role);localStorage.setItem(SESSION_KEY,JSON.stringify({role,savedAt:Date.now()}))}catch{}}
@@ -16,12 +16,12 @@ function setRole(next){
  $("scanBtn").textContent=role==="camera"?"Сканировать ответ родителя":"Сканировать QR детского блока";
  $("preview").muted=role==="camera";$("preview").srcObject=null;
 }
-function updateState(){
+function adaptVideoFrame(video){const frame=video?.closest(".local-video-frame");if(!frame)return;const w=video.videoWidth,h=video.videoHeight;if(!w||!h)return;frame.classList.toggle("portrait",h>w);frame.classList.toggle("landscape",w>=h)}\nfunction updateState(){
  const camera=stream?.getVideoTracks()[0],audio=stream?.getAudioTracks()[0];
  $("cameraState").textContent=camera?(camera.enabled?"Активна":"Выключена"):"Не запущена";
  $("microphoneState").textContent=audio?(audio.enabled?"Включён":"Выключен"):"Не запущен";
  $("connectionState").textContent=pc?.connectionState||"Не подключено";
- $("networkState").textContent=pc?.iceConnectionState||"Ожидание";
+ $("networkState").textContent=pc?.iceConnectionState||"Ожидание";\n $("parentMicBtn").textContent="Микрофон родителя: "+(parentMicEnabled?"вкл.":"выкл.");
 }
 function setControlChannel(channel){
  controlChannel=channel;
@@ -42,7 +42,7 @@ function attachRemote(s){
  if(role==="camera"){
   let audio=$("remoteAudio");if(!audio){audio=document.createElement("audio");audio.id="remoteAudio";audio.autoplay=true;audio.playsInline=true;document.body.appendChild(audio)}
   audio.srcObject=s;audio.volume=1;audio.play().catch(()=>status("Коснитесь страницы, чтобы включить звук родительского монитора."));
- }else{$("preview").srcObject=s;$("preview").muted=false;$("preview").play().catch(()=>status("Коснитесь видео, чтобы разрешить воспроизведение звука."))}
+ }else{$("preview").srcObject=s;$("preview").muted=false;$("preview").onloadedmetadata=()=>adaptVideoFrame($("preview"));$("preview").play().catch(()=>status("Коснитесь видео, чтобы разрешить воспроизведение звука."))}
 }
 function setupPeer(){
  pc=new RTCPeerConnection({iceServers:[]});
@@ -58,9 +58,9 @@ async function prepare(){
   const constraints=role==="camera"?{video:{facingMode:{ideal:cameraFacing},width:{ideal:1280},height:{ideal:720}},audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}:{audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}};
   stream=await navigator.mediaDevices.getUserMedia(constraints);
   stream.getTracks().forEach(t=>pc.addTrack(t,stream));
-  if(role==="camera"){ $("preview").srcObject=stream;$("preview").muted=true;await $("preview").play().catch(()=>{});const caps=stream.getVideoTracks()[0]?.getCapabilities?.();$("torchBtn").hidden=!caps?.torch; }
+  if(role==="camera"){ $("preview").srcObject=stream;$("preview").muted=true;$("preview").onloadedmetadata=()=>adaptVideoFrame($("preview"));await $("preview").play().catch(()=>{});const caps=stream.getVideoTracks()[0]?.getCapabilities?.();$("torchBtn").hidden=!caps?.torch; }
   else $("preview").srcObject=null;
-  $("startBtn").disabled=true;$("stopBtn").disabled=false;micEnabled=true;updateState();status(role==="camera"?"Детский блок готов. Создайте QR для сопряжения.":"Родительский монитор готов. Отсканируйте QR детского блока.");
+  $("startBtn").disabled=true;$("stopBtn").disabled=false;micEnabled=true;parentMicEnabled=true;$("parentMicBtn").disabled=role!=="parent";updateState();status(role==="camera"?"Детский блок готов. Создайте QR для сопряжения.":"Родительский монитор готов. Отсканируйте QR детского блока.");
  }catch(e){pc?.close();pc=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$("startBtn").disabled=false;$("stopBtn").disabled=true;updateState();status("Не удалось запустить устройство: "+e.message)}
 }
 function waitIce(){if(pc.iceGatheringState==="complete")return Promise.resolve();return new Promise(resolve=>{const timer=setTimeout(resolve,20000);pc.addEventListener("icegatheringstatechange",()=>{if(pc.iceGatheringState==="complete"){clearTimeout(timer);resolve()}})})}
@@ -137,7 +137,7 @@ async function switchCamera(){
   const fresh=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:next},width:{ideal:1280},height:{ideal:720}},audio:false});
   const track=fresh.getVideoTracks()[0],old=stream.getVideoTracks()[0],sender=pc?.getSenders().find(s=>s.track===old);
   if(sender)await sender.replaceTrack(track);
-  stream.removeTrack(old);old.stop();stream.addTrack(track);cameraFacing=next;$("preview").srcObject=stream;await $("preview").play().catch(()=>{});
+  stream.removeTrack(old);old.stop();stream.addTrack(track);cameraFacing=next;$("preview").srcObject=stream;$("preview").onloadedmetadata=()=>adaptVideoFrame($("preview"));await $("preview").play().catch(()=>{});adaptVideoFrame($("preview"));
   status(next==="environment"?"Включена основная камера.":"Включена фронтальная камера.");updateState();
  }catch(e){status("Не удалось переключить камеру: "+e.message)}
 }
@@ -146,7 +146,7 @@ async function setQuality(value){
  const map={low:{width:854,height:480,frameRate:20},medium:{width:1280,height:720,frameRate:24},high:{width:1920,height:1080,frameRate:30}},c=map[value]||map.medium;
  try{await stream.getVideoTracks()[0].applyConstraints({width:{ideal:c.width},height:{ideal:c.height},frameRate:{ideal:c.frameRate,max:c.frameRate}});status("Настройки качества применены.");}catch(e){status("Браузер не поддержал выбранное качество: "+e.message)}
 }
-function toggleMic(force,remote=false){
+function toggleParentMic(){if(role!=="parent"||!stream)return;const track=stream.getAudioTracks()[0];if(!track)return;parentMicEnabled=!track.enabled;track.enabled=parentMicEnabled;updateState();status(parentMicEnabled?"Микрофон родителя включён.":"Микрофон родителя выключен.");}\nfunction toggleMic(force,remote=false){
  if(remote){return sendCommand({type:"mic",enabled:!!force})}
  if(!stream)return;const t=stream.getAudioTracks()[0];if(!t)return;
  micEnabled=typeof force==="boolean"?force:!t.enabled;t.enabled=micEnabled;
@@ -161,7 +161,7 @@ async function copyData(){try{await navigator.clipboard.writeText($("outgoing").
 function stop(){
  closeScanner();$("qrPanel").hidden=true;pc?.close();pc=null;controlChannel=null;
  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;remoteStream=null;$("preview").srcObject=null;const audio=$("remoteAudio");if(audio)audio.srcObject=null;
- $("startBtn").disabled=false;$("stopBtn").disabled=true;$("remoteFlipBtn").disabled=true;$("micBtn").disabled=true;$("torchBtn").hidden=true;
+ $("startBtn").disabled=false;$("stopBtn").disabled=true;$("remoteFlipBtn").disabled=true;$("micBtn").disabled=true;$("parentMicBtn").disabled=true;$("torchBtn").hidden=true;
  $("incoming").value="";$("outgoing").value="";updateState();status("Устройство остановлено.");
 }
 document.querySelectorAll("[data-role]").forEach(b=>b.addEventListener("click",()=>{stop();setRole(b.dataset.role)}));
@@ -170,7 +170,7 @@ $("startBtn").onclick=prepare;$("stopBtn").onclick=stop;$("createQrBtn").onclick
 $("createBtn").onclick=createData;$("applyBtn").onclick=applyData;$("shareBtn").onclick=shareData;$("copyBtn").onclick=copyData;
 $("qrPrevBtn").onclick=()=>{if(qrIndex>0){qrIndex--;drawQR()}};$("qrNextBtn").onclick=()=>{if(qrIndex<qrParts.length-1){qrIndex++;drawQR()}};
 $("cancelScanBtn").onclick=closeScanner;$("flipBtn").onclick=switchCamera;$("qualitySelect").onchange=e=>setQuality(e.target.value);
-$("remoteFlipBtn").onclick=()=>sendCommand({type:"flip"});$("remoteQuality").onchange=e=>sendCommand({type:"quality",value:e.target.value});$("micBtn").onclick=()=>{remoteCameraMicEnabled=!remoteCameraMicEnabled;$("micBtn").textContent="🎙 Микрофон детского блока: "+(remoteCameraMicEnabled?"вкл.":"выкл.");sendCommand({type:"mic",enabled:remoteCameraMicEnabled})};$("cameraMicBtn").onclick=()=>toggleMic();
+$("parentMicBtn").onclick=toggleParentMic;\n$("remoteFlipBtn").onclick=()=>sendCommand({type:"flip"});$("remoteQuality").onchange=e=>sendCommand({type:"quality",value:e.target.value});$("micBtn").onclick=()=>{remoteCameraMicEnabled=!remoteCameraMicEnabled;$("micBtn").textContent="🎙 Микрофон детского блока: "+(remoteCameraMicEnabled?"вкл.":"выкл.");sendCommand({type:"mic",enabled:remoteCameraMicEnabled})};$("cameraMicBtn").onclick=()=>toggleMic();
 $("torchBtn").onclick=()=>setTorch(!torchEnabled);
 $("volume").oninput=e=>{const v=$("preview");v.volume=Number(e.target.value);const a=$("remoteAudio");if(a)a.volume=v.volume};
 $("fullscreenBtn").onclick=async()=>{const frame=$("preview").parentElement;try{if(document.fullscreenElement)await document.exitFullscreen();else if(frame.requestFullscreen)await frame.requestFullscreen();else if($("preview").webkitEnterFullscreen)$("preview").webkitEnterFullscreen();else status("Полноэкранный режим не поддерживается этим браузером.")}catch(e){status("Не удалось открыть полноэкранный режим: "+e.message)}};
