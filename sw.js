@@ -31,24 +31,22 @@ self.addEventListener("fetch", event => {
   const url = new URL(event.request.url);
   if (url.origin !== location.origin) return;
 
-  event.respondWith(
-    fetch(event.request)
-      .then(response => {
-        if (response.ok) {
-          const copy = response.clone();
-          event.waitUntil(
-            caches.open(CACHE).then(cache => cache.put(event.request, copy))
-          );
-        }
-        return response;
-      })
-      .catch(async () => {
-        const cached = await caches.match(event.request);
-        if (cached) return cached;
-        if (event.request.mode === "navigate") {
-          return (await caches.match("./index.html")) || Response.error();
-        }
-        return Response.error();
-      })
-  );
+  const network = fetch(event.request)
+    .then(response => {
+      if (!response.ok) return response;
+      const copy = response.clone();
+      return caches.open(CACHE)
+        .then(cache => cache.put(event.request, copy))
+        .then(() => response);
+    })
+    .catch(async () => {
+      const cached = await caches.match(event.request);
+      if (cached) return cached;
+      if (event.request.mode === "navigate") {
+        return (await caches.match("./index.html")) || Response.error();
+      }
+      return Response.error();
+    });
+
+  event.respondWith(network);
 });
