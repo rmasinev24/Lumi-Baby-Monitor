@@ -53,7 +53,7 @@ const io = new Server(server, {
 const rooms = new Map();
 const socketRoom = new Map();
 const joinAttempts = new Map();
-const ROOM_TTL_MS = 2 * 60 * 60 * 1000;
+const ROOM_TTL_MS = 12 * 60 * 60 * 1000;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 function makeCode() {
@@ -109,6 +109,7 @@ function validSignal(eventName, payload) {
 io.on("connection", socket => {
   socket.on("room:create", (payload = {}, callback) => {
     if (payload.role !== "camera") return callback?.({ ok: false, error: "Создать комнату может только детский блок." });
+    if (!allowJoin(socket)) return callback?.({ ok: false, error: "Слишком много попыток. Подождите минуту." });
     leaveRoom(socket);
     const roomCode = createUniqueCode();
     rooms.set(roomCode, {
@@ -158,6 +159,12 @@ io.on("connection", socket => {
       io.to(target).emit(eventName, payload);
     });
   }
+
+  socket.on("room:heartbeat", ({ roomCode } = {}) => {
+    const code = String(roomCode || "").trim().toUpperCase();
+    const room = rooms.get(code);
+    if (room && socketRoom.get(socket.id) === code) room.lastActivity = Date.now();
+  });
 
   socket.on("room:leave", () => leaveRoom(socket));
   socket.on("disconnect", () => leaveRoom(socket));
