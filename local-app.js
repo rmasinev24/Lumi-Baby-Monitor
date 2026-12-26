@@ -198,7 +198,7 @@ function setupPeer(){
 
 }
 function getSignalUrl(){
- const value=$("signalUrl").value.trim().replace(/\\/+$/,"");
+ const value=$("signalUrl").value.trim().replace(/\/+$/,"");
  if(!value)throw new Error("Укажите адрес signaling-сервера.");
  return value;
 }
@@ -207,7 +207,7 @@ async function loadSignalIceServers(){
  const value=localStorage.getItem("lumi-signal-url")||$("signalUrl").value.trim();
  if(!value)return;
  try{
-  const response=await fetch(value.replace(/\\/+$/,"")+"/config",{cache:"no-store"});
+  const response=await fetch(value.replace(/\/+$/,"")+"/config",{cache:"no-store"});
   if(!response.ok)throw new Error("HTTP "+response.status);
   const config=await response.json();
   if(Array.isArray(config.iceServers))rtcIceServers=config.iceServers;
