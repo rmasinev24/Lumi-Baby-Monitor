@@ -1,58 +1,39 @@
-# Lumi Baby Monitor — 1.0.6
+# Lumi Baby Monitor — Preview 1.0.26
 
-Универсальная PWA-видеоняня с двумя ролями, которые можно запускать на любом совместимом устройстве:
+Preview is based on the 1.0.19 media and controls baseline. The primary repository and its `main` branch remain untouched.
 
-- **Детский блок** — камера и микрофон рядом с ребёнком; передаёт видео и звук.
-- **Родительский монитор** — принимает видео и звук, позволяет говорить через микрофон родительского устройства и управлять детским блоком.
+## Pairing
 
-## Возможности
+- Camera device creates an 8-character code valid for 5 minutes.
+- Parent enters the code to pair.
+- Metered Realtime `SignallingClient` exchanges SDP and ICE only.
+- Audio/video and controls use a direct WebRTC peer connection with `iceServers: []`; no TURN relay is configured.
 
-- Универсальный выбор роли на iOS, Android и компьютерах.
-- Прямое WebRTC-соединение: видео, звук и канал удалённого управления.
-- Сопряжение через QR-коды с последовательными фрагментами.
-- Резервный ручной обмен SDP offer/answer.
-- Переключение камеры на детском блоке и удалённая команда с родительского монитора.
-- Выбор запрашиваемого качества 480p, 720p и 1080p; 1080p выбрано по умолчанию.
-- Оба микрофона выключены по умолчанию после запуска; включаются вручную отдельно, чтобы снизить риск акустической обратной связи.
-- Полноэкранный просмотр и затемнение интерфейса детского блока.
-- Управление фонариком, если камера и браузер поддерживают torch.
-- Светлая и тёмная темы, адаптивный интерфейс.
+## Stability fixes in 1.0.26
 
-## Быстрый запуск
+- Camera controls now use equal-height vertical tiles with centered icons, titles and descriptions; the flashlight tile is centered beneath the first row.
 
-Откройте [Lumi Baby Monitor](https://rmasinev24.github.io/Lumi-Baby-Monitor/) по HTTPS. Разрешите доступ к камере и микрофону, когда браузер запросит его.
+- iOS inline preview video is kept in normal layout flow instead of being absolutely positioned, while the night-vision canvas and toolbar remain overlays.
+- Night Vision now starts disabled; automatic brightness processing only runs after the user explicitly selects Auto.
 
-1. На первом устройстве выберите **Детский блок** и нажмите «Запустить устройство».
-2. Нажмите «Создать QR детского блока».
-3. На втором устройстве выберите **Родительский монитор**, запустите его и нажмите «Сканировать QR детского блока».
-4. Последовательно отсканируйте все QR-фрагменты предложения.
-5. Родительский монитор покажет ответные QR-фрагменты. Отсканируйте их детским блоком.
-6. После установки соединения должен появиться видеопоток и открыться аудиоканал.
+- Inline preview now follows the actual camera stream aspect ratio instead of forcing portrait feeds into a landscape box.
+- PiP can be requested for either local child-camera preview or the remote parent-monitor stream, using WebKit presentation mode on iOS Safari where available.
 
-Если QR-сопряжение недоступно, используйте раскрывающийся блок **Резервное подключение** для ручного обмена SDP.
+- Fixed a temporal-dead-zone error in `waitForVideoDimensions`: the timeout can no longer invoke `finish` before it is initialized.
 
-## Технические требования и ограничения
+- Rebuilt the HTML from the clean 1.0.19 baseline to remove duplicate/placeholder pairing markup.
+- Restored the Metered Realtime SDK script before the app script.
+- Stabilized inline video sizing on iOS Safari and after fullscreen transitions.
+- Reworked camera control layout to prevent overflow on narrow screens.
+- Kept the flashlight control visible when a live camera track exists; actual support is tested when toggled because some Safari versions omit the torch capability from `getCapabilities()`.
 
-- Для доступа к камере и микрофону требуется HTTPS (или localhost) и разрешения браузера.
-- Соединение создаётся через `RTCPeerConnection({ iceServers: [] })`. Это прямое P2P-соединение без STUN/TURN-сервера. В некоторых сетях, особенно между разными NAT или мобильными операторами, сопряжение может не установиться.
-- 1080p — запрашиваемое, а не гарантированное разрешение. Фактическое качество зависит от камеры, браузера, сети и доступных ресурсов устройства.
-- Safari/iOS и другие мобильные браузеры могут приостанавливать камеру, микрофон или воспроизведение при блокировке экрана, сворачивании браузера или переходе приложения в фон. Затемнение экрана внутри приложения не отключает подсветку дисплея и не гарантирует работу в фоне.
-- Возможности фонарика, переключения камеры и полноэкранного режима зависят от устройства и браузера.
-- QR-библиотеки и сканер загружаются с CDN; для первоначальной загрузки нужен доступ к этим CDN.
-- Реальные комбинации iOS, Android, Windows, macOS и браузеров требуют отдельного тестирования. Проверка синтаксиса и структуры кода не заменяет испытания на физических устройствах.
-
-## Безопасность
-
-Lumi Baby — дополнительный инструмент наблюдения, а не медицинское устройство и не замена присмотру взрослого или специализированной сертифицированной видеоняне. Не оставляйте ребёнка без присмотра, полагаясь только на приложение. Перед использованием проверяйте соединение, звук и видео на обоих устройствах.
-
-## Разработка
-
-Основная страница — `index.html`; приложение использует `local-app.js`, `styles.css`, `manifest.webmanifest` и SVG-значок в `assets/icon.svg`.
-
-Для локального просмотра интерфейса:
+## Validation
 
 ```bash
-python3 -m http.server 8080
+node --test tests/*.test.js
+node --check local-app.js
+node --check backend/server.js
+node --check sw.js
 ```
 
-Откройте `http://localhost:8080/`. Для доступа к камере с другого устройства используйте HTTPS-хостинг.
+Preview: https://rmasinev24.github.io/Lumi-Baby-Monitor-preview/
