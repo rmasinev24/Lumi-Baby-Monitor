@@ -18,7 +18,7 @@ test("frontend and backend share the automatic pairing event contract", () => {
 test("automatic pairing keeps QR fallback and validates 8-character room codes", () => {
   assert.ok(app.includes("function createSignalRoom()"));
   assert.ok(app.includes("function joinSignalRoom()"));
-  assert.ok(app.includes('id="createQrBtn"'));
+  assert.ok(html.includes('id="createQrBtn"'));
   assert.ok(server.includes("^[A-HJ-NP-Z2-9]{8}$"));
 });
 
