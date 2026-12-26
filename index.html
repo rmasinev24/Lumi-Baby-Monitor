@@ -14,6 +14,12 @@
 @media(max-width:760px){.local-layout{display:block}.local-layout .local-card{margin-bottom:14px}.local-video-frame{min-height:190px}.role-grid{gap:8px}.role-tab{padding:11px}}
 @media(max-width:420px){.advanced-body{padding:0 13px 14px}.advanced-details{margin-bottom:20px}.manual-actions{display:grid;grid-template-columns:1fr 1fr}.manual-actions button{white-space:normal}.local-card{padding:14px}.local-actions button{min-width:100%}.control-row{align-items:stretch}.control-row select{flex:1}.welcome h1{font-size:28px}}
 body.dark .telemetry-card{background:linear-gradient(145deg,#302c40,#252235);border-color:#ffffff12}body.dark .telemetry-item{background:#ffffff08;border-color:#ffffff12}body.dark .telemetry-tip{background:#8e7acb20;color:#d9d0f0}body.dark .local-card{background:linear-gradient(145deg,rgba(48,44,66,.96),rgba(35,32,50,.96));border-color:#ffffff12;box-shadow:0 12px 36px #0003}body.dark .role-tab{background:#302c40;border-color:#ffffff12;color:#f2effa}body.dark .role-tab.active{background:linear-gradient(145deg,#49405f,#39334e);border-color:#8e7acb}body.dark .local-status{background:linear-gradient(135deg,#39334e,#302b42);color:#d2c8ec;border-color:#ffffff0d}body.dark .qr-panel{background:linear-gradient(145deg,#302c40,#252235);color:#f2effa;border-color:#ffffff12}body.dark .advanced-details{background:linear-gradient(145deg,#302c40,#252235);border-color:#ffffff12}body.dark .advanced-symbol,body.dark .manual-step{background:#49405f;color:#d4c6ff}body.dark .advanced-details summary{color:#e4ddf4}body.dark .advanced-details summary small,body.dark .manual-intro p{color:#aaa4bb}body.dark .advanced-body textarea{background:#242132;color:#f2effa;border-color:#ffffff18}body.dark .advanced-body textarea::placeholder{color:#8f899f}body.dark .manual-divider{background:#ffffff16}body.dark .secondary-btn{background:linear-gradient(145deg,#403a55,#343047);color:#e3dcf5;border-color:#ffffff0c}body.dark .primary-btn{background:linear-gradient(135deg,#a995e6,#7561b5);box-shadow:0 7px 18px #0003}body.dark .theme-toggle{background:#39334e;color:#e5dafa;border-color:#ffffff16}body.dark .local-card textarea{background:#39344b;color:#fff;border-color:#ffffff22}
+
+.signal-controls{margin-top:16px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.signal-controls label,.signal-join-row label{display:block;margin:7px 0;font-size:11px;color:var(--muted)}
+.signal-controls input,.signal-join-row input{width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--line);border-radius:11px;padding:11px 12px;background:var(--card);color:var(--ink);font:13px inherit}
+.signal-room-code{margin:12px 0;padding:12px;border-radius:12px;background:var(--bg);text-align:center;font:800 22px ui-monospace,monospace;letter-spacing:4px;color:var(--ink)}
+.signal-join-row{display:grid;gap:8px}
 </style></head>
 <body><div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
 <main class="app-shell local-wrap">
@@ -45,6 +51,18 @@ body.dark .telemetry-card{background:linear-gradient(145deg,#302c40,#252235);bor
 <p class="local-note" id="roleHelp">Запустите монитор, затем отсканируйте QR-код детского блока.</p></section>
 <section class="local-card" id="pairCard"><h3>Безопасное сопряжение</h3><p id="pairHelp">Сначала запустите детский блок на втором устройстве. Он покажет QR-код для подключения.</p>
 <div class="local-actions"><button class="primary-btn" id="createQrBtn" hidden>Создать QR детского блока</button><button class="secondary-btn" id="scanBtn">Сканировать QR детского блока</button></div>
+<div class="signal-controls">
+ <label for="signalUrl">Адрес сервера автоматического подключения</label>
+ <input id="signalUrl" type="url" inputmode="url" placeholder="https://ваш-сервер.example" autocomplete="url">
+ <p class="local-note">Адрес сохраняется на этом устройстве. Сервер должен быть развёрнут отдельно.</p>
+ <div class="local-actions"><button class="primary-btn" id="autoCreateRoomBtn" hidden>Создать код подключения</button></div>
+ <div id="signalRoomDisplay" class="signal-room-code" aria-live="polite">Код появится здесь</div>
+ <div id="signalJoinRow" class="signal-join-row" hidden>
+  <label for="signalRoomInput">Код с детского блока</label>
+  <input id="signalRoomInput" type="text" maxlength="8" autocapitalize="characters" autocomplete="one-time-code" placeholder="8 символов">
+  <button class="primary-btn" id="autoJoinBtn">Подключиться автоматически</button>
+ </div>
+</div>
 <div id="qrPanel" class="qr-panel" hidden><div id="qrCode"></div><p id="qrCaption"></p><div class="local-actions"><button class="secondary-btn" id="qrPrevBtn">Назад</button><button class="primary-btn" id="qrNextBtn">Следующий QR</button></div><p id="qrProgress"></p></div>
 <div id="scanPanel" class="scan-panel" hidden><video id="scanVideo" autoplay playsinline muted></video><p id="scanCaption">Наведите камеру на QR-код.</p><button class="secondary-btn" id="cancelScanBtn">Отменить сканирование</button></div></section>
 </div><aside>
@@ -53,5 +71,5 @@ body.dark .telemetry-card{background:linear-gradient(145deg,#302c40,#252235);bor
 <section class="local-card"><h3>О совместимости</h3><p class="local-note">Интерфейс адаптирован для сенсорных экранов и компьютеров. Для доступа к камере и микрофону нужен HTTPS (или localhost) и разрешения браузера. Работа в фоне зависит от операционной системы и браузера.</p><p class="local-note"><b>Важно:</b> Lumi Baby — дополнительный инструмент наблюдения, не замена присмотру взрослого или специализированной видеоняне.</p></section></aside></div>
 </main>
 <div class="screen-dim-overlay" id="screenDimOverlay" hidden><div class="dim-hint"><svg viewBox="0 0 24 24"><path d="M12 2v4m0 12v4M4.9 4.9l2.8 2.8m8.6 8.6 2.8 2.8M2 12h4m12 0h4M4.9 19.1l2.8-2.8m8.6-8.6 2.8-2.8"/></svg><span>Экран затемнён</span><small>Коснитесь, чтобы включить</small></div></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script><script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script><script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js"></script><script src="./local-app.js?v=1.0.20"></script>\n<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(error=>console.warn("Lumi Baby: Service Worker registration failed",error)));}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script><script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script><script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js"></script><script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script><script src="./local-app.js?v=1.0.20"></script>\n<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(error=>console.warn("Lumi Baby: Service Worker registration failed",error)));}</script>
 </body></html>
