@@ -1,7 +1,7 @@
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
-let role=localStorage.getItem("lumi-role")||"parent",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,qrTimer=null,receivedParts={},cameraFacing="environment",micEnabled=false,parentMicEnabled=false,remoteCameraMicEnabled=false,torchEnabled=false,screenDimmed=false,reconnectTimer=null,manualStop=false,nightVisionMode="auto",nightVisionManual=false,nightVisionActive=false,nightVisionTimer=null;signalSocket=null,signalRoomCode="",rtcIceServers=[],pendingIceCandidates=[],signalOfferStarted=false;
+let role=localStorage.getItem("lumi-role")||"parent",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,qrTimer=null,receivedParts={},cameraFacing="environment",micEnabled=false,parentMicEnabled=false,remoteCameraMicEnabled=false,torchEnabled=false,screenDimmed=false,reconnectTimer=null,manualStop=false,nightVisionMode="auto",nightVisionManual=false,nightVisionActive=false,nightVisionTimer=null,signalSocket=null,signalRoomCode="",rtcIceServers=[],pendingIceCandidates=[],signalOfferStarted=false;
 const SESSION_KEY="lumi-v1-session";
 const status=message=>{$("status").textContent=message};
 function saveRole(){try{localStorage.setItem("lumi-role",role);localStorage.setItem(SESSION_KEY,JSON.stringify({role,savedAt:Date.now()}))}catch{}}
@@ -228,6 +228,14 @@ async function connectSignal(){
  if(!window.io)throw new Error("Не загрузилась библиотека Socket.IO. Проверьте подключение к интернету.");
  const url=getSignalUrl();
  localStorage.setItem("lumi-signal-url",url);
+ try{
+  const response=await fetch(url+"/config",{cache:"no-store"});
+  if(response.ok){
+   const config=await response.json();
+   if(Array.isArray(config.iceServers)){rtcIceServers=config.iceServers;if(pc)pc.setConfiguration({iceServers:rtcIceServers})}
+  }
+ }catch(error){console.warn("Lumi Baby: could not refresh ICE configuration",error)}
+ if(signalSocket){signalSocket.disconnect();signalSocket=null}
  const socket=window.io(url,{transports:["websocket","polling"],timeout:10000,reconnection:true});
  signalSocket=socket;
  socket.on("signal:offer",async payload=>{
