@@ -1,7 +1,7 @@
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
-let role=localStorage.getItem("lumi-role")||"parent",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,qrTimer=null,receivedParts={},cameraFacing="environment",micEnabled=false,parentMicEnabled=false,remoteCameraMicEnabled=false,torchEnabled=false,screenDimmed=false,reconnectTimer=null,manualStop=false,nightVisionMode="auto",nightVisionManual=false,nightVisionActive=false,nightVisionTimer=null,signalSocket=null,signalRoomCode="",rtcIceServers=[],pendingIceCandidates=[],signalOfferStarted=false;
+let role=localStorage.getItem("lumi-role")||"parent",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,qrTimer=null,receivedParts={},cameraFacing="environment",micEnabled=false,parentMicEnabled=false,remoteCameraMicEnabled=false,torchEnabled=false,screenDimmed=false,reconnectTimer=null,manualStop=false,nightVisionMode="auto",nightVisionManual=false,nightVisionActive=false,nightVisionTimer=null,signalSocket=null,signalRoomCode="",rtcIceServers=[],pendingIceCandidates=[],signalOfferStarted=false,signalHeartbeatTimer=null;
 const SESSION_KEY="lumi-v1-session";
 const status=message=>{$("status").textContent=message};
 function saveRole(){try{localStorage.setItem("lumi-role",role);localStorage.setItem(SESSION_KEY,JSON.stringify({role,savedAt:Date.now()}))}catch{}}
@@ -213,6 +213,12 @@ async function loadSignalIceServers(){
   if(Array.isArray(config.iceServers))rtcIceServers=config.iceServers;
  }catch(error){console.warn("Lumi Baby: ICE config unavailable",error)}
 }
+function startSignalHeartbeat(){
+ if(signalHeartbeatTimer)clearInterval(signalHeartbeatTimer);
+ signalHeartbeatTimer=setInterval(()=>{
+  if(signalSocket?.connected&&signalRoomCode)signalSocket.emit("room:heartbeat",{roomCode:signalRoomCode});
+ },60_000);
+}
 function signalAck(eventName,payload){
  return new Promise((resolve,reject)=>{
   if(!signalSocket?.connected)return reject(new Error("Нет соединения с signaling-сервером."));
@@ -283,7 +289,7 @@ async function createSignalRoom(){
   await connectSignal();
   const result=await signalAck("room:create",{role:"camera"});
   signalRoomCode=result.roomCode;
-  signalOfferStarted=false;
+  signalOfferStarted=false;startSignalHeartbeat();
   $("signalRoomDisplay").textContent=signalRoomCode;
   status("Код создан. Введите его на родительском мониторе.");
  }catch(error){status("Автоподключение: "+error.message)}
@@ -295,7 +301,7 @@ async function joinSignalRoom(){
   if(!/^[A-HJ-NP-Z2-9]{8}$/.test(code))throw new Error("Введите код из 8 символов с экрана детского блока.");
   await connectSignal();
   await signalAck("room:join",{roomCode:code,role:"parent"});
-  signalRoomCode=code;
+  signalRoomCode=code;startSignalHeartbeat();
   localStorage.setItem("lumi-signal-room",code);
   status("Подключились к комнате. Ожидаем видеосвязь…");
  }catch(error){status("Автоподключение: "+error.message)}
@@ -490,7 +496,7 @@ async function copyData(){try{await navigator.clipboard.writeText($("outgoing").
 function stop(){
  stopQrRotation();setScreenDim(false);closeScanner();$("qrPanel").hidden=true;
  nightVisionManual=false;setNightVision(false);
- if(signalSocket){try{signalSocket.emit("room:leave")}catch{}signalSocket.disconnect();signalSocket=null}signalRoomCode="";pendingIceCandidates=[];signalOfferStarted=false;
+ if(signalHeartbeatTimer){clearInterval(signalHeartbeatTimer);signalHeartbeatTimer=null}if(signalSocket){try{signalSocket.emit("room:leave")}catch{}signalSocket.disconnect();signalSocket=null}signalRoomCode="";pendingIceCandidates=[];signalOfferStarted=false;
  pc?.close();pc=null;controlChannel=null;
  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;remoteStream=null;$("preview").srcObject=null;const audio=$("remoteAudio");if(audio)audio.srcObject=null;
  $("startBtn").disabled=false;$("stopBtn").disabled=true;$("remoteFlipBtn").disabled=true;$("micBtn").disabled=true;$("parentMicBtn").disabled=true;$("torchBtn").hidden=true;
