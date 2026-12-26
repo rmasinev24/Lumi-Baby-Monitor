@@ -9,7 +9,7 @@ const server = fs.readFileSync(path.join(root, "backend", "server.js"), "utf8");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 
 test("frontend and backend share the automatic pairing event contract", () => {
-  for (const eventName of ["room:create", "room:join", "room:peer-joined", "signal:offer", "signal:answer", "signal:ice-candidate"]) {
+  for (const eventName of ["room:create", "room:join", "room:peer-joined", "room:heartbeat", "signal:offer", "signal:answer", "signal:ice-candidate"]) {
     assert.ok(app.includes('"'+eventName+'"'), "frontend missing "+eventName);
     assert.ok(server.includes('"'+eventName+'"'), "backend missing "+eventName);
   }
