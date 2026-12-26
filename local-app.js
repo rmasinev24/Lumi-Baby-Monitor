@@ -48,9 +48,9 @@ function evaluateNightVision(){
  if(brightness<48)nightVisionActive=true;else if(brightness>68)nightVisionActive=false;
  setNightVision(nightVisionActive);
 }
-function configureNightVision(){
- nightVisionMode=$("cameraNightMode").value;
- $("parentNightMode").value=nightVisionMode;
+function configureNightVision(value){
+ nightVisionMode=value;
+ $("cameraNightMode").value=nightVisionMode;$("parentNightMode").value=nightVisionMode;
  if(nightVisionMode==="off"){nightVisionManual=false;setNightVision(false)}
  else if(nightVisionMode==="manual"){nightVisionManual=nightVisionActive;setNightVision(nightVisionManual)}
  else evaluateNightVision();
@@ -63,7 +63,7 @@ function toggleNightVision(){
  setNightVision(nightVisionManual);
 }
 function initNightVision(){
- for(const id of ["cameraNightMode","parentNightMode"])$(id).addEventListener("change",configureNightVision);
+ for(const id of ["cameraNightMode","parentNightMode"])$(id).addEventListener("change",event=>configureNightVision(event.target.value));
  for(const id of ["cameraNightBtn","parentNightBtn"])$(id).addEventListener("click",toggleNightVision);
  $("cameraNightMode").value="auto";$("parentNightMode").value="auto";
  evaluateNightVision();
