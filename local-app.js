@@ -1,7 +1,7 @@
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
-let role=localStorage.getItem("lumi-role")||"parent",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,qrTimer=null,receivedParts={},cameraFacing="environment",micEnabled=false,parentMicEnabled=false,remoteCameraMicEnabled=false,torchEnabled=false,screenDimmed=false,reconnectTimer=null,manualStop=false;
+let role=localStorage.getItem("lumi-role")||"parent",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,qrTimer=null,receivedParts={},cameraFacing="environment",micEnabled=false,parentMicEnabled=false,remoteCameraMicEnabled=false,torchEnabled=false,screenDimmed=false,reconnectTimer=null,manualStop=false,nightVisionMode="auto",nightVisionManual=false,nightVisionActive=false,nightVisionTimer=null;
 const SESSION_KEY="lumi-v1-session";
 const status=message=>{$("status").textContent=message};
 function saveRole(){try{localStorage.setItem("lumi-role",role);localStorage.setItem(SESSION_KEY,JSON.stringify({role,savedAt:Date.now()}))}catch{}}
@@ -17,14 +17,132 @@ function setRole(next){
  $("scanBtn").textContent=role==="camera"?"Сканировать ответ родителя":"Сканировать QR детского блока";
  $("preview").muted=role==="camera";$("preview").srcObject=null;
 }
-function adaptVideoFrame(video){const frame=video?.closest(".local-video-frame");if(!frame)return;const w=video.videoWidth,h=video.videoHeight;if(!w||!h)return;frame.classList.toggle("portrait",h>w);frame.classList.toggle("landscape",w>=h)}
+function adaptVideoFrame(video){const frame=video?.closest(".local-video-frame");if(!frame)return;const w=video.videoWidth,h=video.videoHeight;if(!w||!h)return;const portrait=h>w;frame.classList.toggle("portrait",portrait);frame.classList.toggle("landscape",!portrait);frame.style.setProperty("--video-orientation",portrait?"portrait":"landscape");frame.style.aspectRatio=portrait?"9 / 16":"16 / 9";frame.style.height="auto"}
 function setScreenDim(value){screenDimmed=!!value;$("screenDimOverlay").hidden=!screenDimmed;$("screenDimLabel").textContent=screenDimmed?"Включить экран":"Затемнить экран";$("screenDimBtn").setAttribute("aria-pressed",String(screenDimmed));}
+function setNightVision(active){
+ const next=!!active,changed=next!==nightVisionActive;
+ nightVisionActive=next;
+ $("preview").classList.toggle("night-vision-active",false);
+ const nvCanvas=$("nightVisionCanvas");
+ if(nvCanvas)nvCanvas.hidden=!nightVisionActive;
+ if(changed){if(nightVisionActive)startNightVisionProcessing();else stopNightVisionProcessing()}
+ else if(nightVisionActive&&nvCanvas&&nvCanvas.hidden){nvCanvas.hidden=false;startNightVisionProcessing()}
+ for(const prefix of ["cameraNight","parentNight"]){
+  const button=$(prefix+"Btn"),select=$(prefix+"Mode");
+  if(button){button.textContent=nightVisionActive?"Вкл.":"Выкл.";button.setAttribute("aria-pressed",String(nightVisionActive))}
+  if(select&&select.value!==nightVisionMode)select.value=nightVisionMode;
+ }
+}
+// Real-time software night vision: adaptive gamma + CLAHE on luminance.
+let nightVisionRaf=null,nightVisionLastFrame=0,nightVisionMaps=null;
+function stopNightVisionProcessing(){
+ if(nightVisionRaf!==null)cancelAnimationFrame(nightVisionRaf);
+ nightVisionRaf=null;nightVisionLastFrame=0;
+}
+function buildClaheMaps(luma,w,h,tilesX=8,tilesY=6){
+ const maps=new Array(tilesX*tilesY),tileW=w/tilesX,tileH=h/tilesY;
+ for(let ty=0;ty<tilesY;ty++)for(let tx=0;tx<tilesX;tx++){
+  const hist=new Uint32Array(256),x0=Math.floor(tx*tileW),x1=Math.floor((tx+1)*tileW),y0=Math.floor(ty*tileH),y1=Math.floor((ty+1)*tileH),count=(x1-x0)*(y1-y0);
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)hist[luma[y*w+x]]++;
+  const limit=Math.max(2,Math.floor(count/256*2.0));let excess=0;
+  for(let i=0;i<256;i++)if(hist[i]>limit){excess+=hist[i]-limit;hist[i]=limit}
+  const share=Math.floor(excess/256),remainder=excess-share*256;
+  for(let i=0;i<256;i++)hist[i]+=share+(i<remainder?1:0);
+  const map=new Uint8Array(256);let sum=0,first=-1;
+  for(let i=0;i<256;i++){sum+=hist[i];if(first<0&&sum>0)first=sum;map[i]=Math.max(0,Math.min(255,Math.round((sum-first)*255/Math.max(1,count-first))))}
+  maps[ty*tilesX+tx]=map;
+ }
+ return {maps,tilesX,tilesY,tileW,tileH};
+}
+function processNightVisionFrame(){
+ const video=$("preview"),canvas=$("nightVisionCanvas");
+ if(!nightVisionActive||!video||!canvas)return;
+ const now=performance.now();
+ if(now-nightVisionLastFrame>=100&&video.readyState>=2&&video.videoWidth&&video.videoHeight){
+  nightVisionLastFrame=now;
+  const scale=Math.min(1,400/video.videoWidth),w=Math.max(2,Math.round(video.videoWidth*scale)),h=Math.max(2,Math.round(video.videoHeight*scale));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  const ctx=canvas.getContext("2d",{willReadFrequently:true});
+  try{
+   ctx.drawImage(video,0,0,w,h);
+   const frame=ctx.getImageData(0,0,w,h),d=frame.data,luma=new Uint8Array(w*h);let total=0;
+   for(let p=0,j=0;p<d.length;p+=4,j++){
+    const y=Math.max(0,Math.min(255,Math.round(.2126*d[p]+.7152*d[p+1]+.0722*d[p+2])));
+    luma[j]=y;total+=y;
+   }
+   const mean=total/luma.length,gamma=Math.max(.78,Math.min(1.55,1+(82-mean)/185));
+   const clahe=buildClaheMaps(luma,w,h),{maps,tilesX,tilesY,tileW,tileH}=clahe;
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=y*w+x,oldY=luma[i],gx=Math.max(0,Math.min(tilesX-1,(x+.5)/tileW-.5)),gy=Math.max(0,Math.min(tilesY-1,(y+.5)/tileH-.5));
+    const ax=Math.floor(gx),ay=Math.floor(gy),bx=Math.min(tilesX-1,ax+1),by=Math.min(tilesY-1,ay+1),fx=gx-ax,fy=gy-ay,v=oldY;
+    const a=maps[ay*tilesX+ax][v]*(1-fx)+maps[ay*tilesX+bx][v]*fx,b=maps[by*tilesX+ax][v]*(1-fx)+maps[by*tilesX+bx][v]*fx;
+    const local=a*(1-fy)+b*fy,g=Math.pow(oldY/255,gamma)*255;
+    const newY=Math.max(0,Math.min(238,Math.round(g*.58+local*.42)));
+    const gain=oldY>3?newY/oldY:0;
+    const p=i*4;
+    d[p]=Math.min(255,Math.round(d[p]*gain));d[p+1]=Math.min(255,Math.round(d[p+1]*gain));d[p+2]=Math.min(255,Math.round(d[p+2]*gain));
+   }
+   ctx.putImageData(frame,0,0);
+  }catch(e){canvas.hidden=true;return}
+ }
+ nightVisionRaf=requestAnimationFrame(processNightVisionFrame);
+}
+function startNightVisionProcessing(){
+ stopNightVisionProcessing();
+ nightVisionRaf=requestAnimationFrame(processNightVisionFrame);
+}
+function measureVideoBrightness(){
+ const video=$("preview");
+ if(video.readyState<2||!video.videoWidth||!video.videoHeight)return null;
+ try{
+  const canvas=measureVideoBrightness.canvas||(measureVideoBrightness.canvas=document.createElement("canvas"));
+  canvas.width=32;canvas.height=18;
+  const context=canvas.getContext("2d",{willReadFrequently:true});
+  context.drawImage(video,0,0,32,18);
+  const pixels=context.getImageData(0,0,32,18).data;let total=0,count=0;
+  for(let i=0;i<pixels.length;i+=4){total+=.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2];count++}
+  return total/count;
+ }catch{return null}
+}
+function evaluateNightVision(){
+ if(nightVisionMode==="off"){setNightVision(false);return}
+ if(nightVisionMode==="manual"){setNightVision(nightVisionManual);return}
+ const brightness=measureVideoBrightness();if(brightness===null)return;
+ if(brightness<48)nightVisionActive=true;else if(brightness>68)nightVisionActive=false;
+ setNightVision(nightVisionActive);
+}
+function configureNightVision(value){
+ nightVisionMode=value;
+ $("cameraNightMode").value=nightVisionMode;$("parentNightMode").value=nightVisionMode;
+ if(nightVisionMode==="off"){nightVisionManual=false;setNightVision(false)}
+ else if(nightVisionMode==="manual"){nightVisionManual=nightVisionActive;setNightVision(nightVisionManual)}
+ else evaluateNightVision();
+}
+function toggleNightVision(){
+ if(nightVisionMode==="auto"){nightVisionMode="manual";nightVisionManual=!nightVisionActive}
+ else if(nightVisionMode==="manual"){nightVisionManual=!nightVisionManual}
+ else{nightVisionMode="manual";nightVisionManual=true}
+ $("cameraNightMode").value=nightVisionMode;$("parentNightMode").value=nightVisionMode;
+ setNightVision(nightVisionManual);
+}
+function initNightVision(){
+ for(const id of ["cameraNightMode","parentNightMode"])$(id).addEventListener("change",event=>configureNightVision(event.target.value));
+ for(const id of ["cameraNightBtn","parentNightBtn"])$(id).addEventListener("click",toggleNightVision);
+ $("cameraNightMode").value="auto";$("parentNightMode").value="auto";
+ evaluateNightVision();
+ if(nightVisionTimer)clearInterval(nightVisionTimer);
+ nightVisionTimer=setInterval(evaluateNightVision,2000);
+}
+function connectionLabel(state){return ({new:"Ожидает сопряжения",checking:"Проверяет связь",connecting:"Устанавливает связь",connected:"Подключено",completed:"Связь установлена",disconnected:"Связь прервана",failed:"Не удалось подключиться",closed:"Отключено"})[state]||"Ожидание подключения"}
 function updateState(){
  const camera=(role==="camera"?stream?.getVideoTracks()[0]:remoteStream?.getVideoTracks()[0]),audio=(role==="camera"?stream?.getAudioTracks()[0]:remoteStream?.getAudioTracks()[0]);
  $("cameraState").textContent=camera?(camera.enabled?"Активна":"Выключена"):"Не запущена";
  $("microphoneState").textContent=audio?(audio.enabled?"Включён":"Выключен"):"Не запущен";
- $("connectionState").textContent=pc?.connectionState||"Не подключено";
- $("networkState").textContent=pc?.iceConnectionState||"Ожидание";if($("rtcState"))$("rtcState").textContent=pc?.connectionState||"Не подключено";if($("telemetryPulse"))$("telemetryPulse").style.background=pc?.connectionState==="connected"?"#62bd91":pc?.connectionState==="connecting"?"#e5b66b":"#b9b4c6";
+ const rtc=pc?.connectionState||"new",ice=pc?.iceConnectionState||"new";
+ $("connectionState").textContent=pc?connectionLabel(rtc):"Не подключено";
+ $("networkState").textContent=pc?connectionLabel(ice):"Ожидание подключения";
+ if($("rtcState"))$("rtcState").textContent=pc?connectionLabel(rtc):"Не подключено";
+ if($("telemetryPulse"))$("telemetryPulse").style.background=rtc==="connected"?"#62bd91":rtc==="connecting"?"#e5b66b":"#b9b4c6";
  $("parentMicLabel").textContent="Микрофон родителя: "+(parentMicEnabled?"вкл.":"выкл.");
 }
 function setControlChannel(channel){
@@ -84,12 +202,21 @@ async function prepare(){
   const constraints=role==="camera"?{video:{facingMode:{ideal:cameraFacing},width:{ideal:1920},height:{ideal:1080}},audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}:{audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}};
   stream=await navigator.mediaDevices.getUserMedia(constraints);
   stream.getTracks().forEach(t=>{if(t.kind==="audio")t.enabled=false;pc.addTrack(t,stream)});
-  if(role==="camera"){ $("preview").srcObject=stream;$("preview").muted=true;$("preview").onloadedmetadata=()=>adaptVideoFrame($("preview"));await $("preview").play().catch(()=>{});const caps=stream.getVideoTracks()[0]?.getCapabilities?.();$("torchBtn").hidden=!caps?.torch; }
+  if(role==="camera"){ $("preview").srcObject=stream;$("preview").muted=true;$("preview").onloadedmetadata=()=>adaptVideoFrame($("preview"));await $("preview").play().catch(()=>{});refreshTorchControl(); }
   else $("preview").srcObject=null;
   $("startBtn").disabled=true;$("stopBtn").disabled=false;micEnabled=false;parentMicEnabled=false;remoteCameraMicEnabled=false;$("cameraMicLabel").textContent="Микрофон ребёнка: выкл.";$("remoteMicLabel").textContent="Микрофон ребёнка: выкл.";$("parentMicLabel").textContent="Микрофон родителя: выкл.";$("parentMicBtn").disabled=role!=="parent";updateState();status("Устройство готово. Оба микрофона выключены — включите нужный вручную после подключения, чтобы избежать акустической обратной связи.");
  }catch(e){pc?.close();pc=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$("startBtn").disabled=false;$("stopBtn").disabled=true;updateState();status("Не удалось запустить устройство: "+e.message)}
 }
-function waitIce(){if(pc.iceGatheringState==="complete")return Promise.resolve();return new Promise(resolve=>{const timer=setTimeout(resolve,20000);pc.addEventListener("icegatheringstatechange",()=>{if(pc.iceGatheringState==="complete"){clearTimeout(timer);resolve()}})})}
+function waitIce(){
+ if(pc.iceGatheringState==="complete")return Promise.resolve();
+ return new Promise(resolve=>{
+  let done=false;
+  const finish=()=>{if(done)return;done=true;clearTimeout(timer);pc?.removeEventListener("icegatheringstatechange",check);resolve()};
+  const check=()=>{if(pc?.iceGatheringState==="complete")finish()};
+  const timer=setTimeout(finish,20000);
+  pc.addEventListener("icegatheringstatechange",check);
+ });
+}
 async function createData(){
  try{
   if(!pc)throw new Error("Сначала запустите устройство.");
@@ -165,10 +292,13 @@ async function scanQR(){
    if(!stream?.getVideoTracks().length)throw new Error("Сначала запустите детский блок.");
    video.srcObject=stream;
   }else{scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});video.srcObject=scanStream}
-  await video.play();const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{willReadFrequently:true});let last="",lastAt=0;
-  const tick=()=>{if($("scanPanel").hidden)return;if(video.readyState>=2){
-   canvas.width=video.videoWidth;canvas.height=video.videoHeight;ctx.drawImage(video,0,0,canvas.width,canvas.height);
-   const frame=ctx.getImageData(0,0,canvas.width,canvas.height),code=jsQR(frame.data,frame.width,frame.height,{inversionAttempts:"attemptBoth"});
+  await video.play();const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{willReadFrequently:true});let last="",lastAt=0,lastScanAt=0;
+  const tick=()=>{if($("scanPanel").hidden)return;if(video.readyState>=2&&Date.now()-lastScanAt>=120){
+   lastScanAt=Date.now();
+   const scale=Math.min(1,720/video.videoWidth),w=Math.max(2,Math.round(video.videoWidth*scale)),h=Math.max(2,Math.round(video.videoHeight*scale));
+   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+   ctx.drawImage(video,0,0,w,h);
+   const frame=ctx.getImageData(0,0,w,h),code=jsQR(frame.data,frame.width,frame.height,{inversionAttempts:"attemptBoth"});
    if(code?.data){const raw=code.data,now=Date.now();if(raw!==last||now-lastAt>900){last=raw;lastAt=now;
     if(raw.startsWith("LUMI2|")){const p=raw.split("|"),idx=+p[1],total=+p[2];if(Number.isInteger(idx)&&Number.isInteger(total)&&idx>0&&idx<=total&&total<100){receivedParts[idx]=p.slice(3).join("|");const count=Object.keys(receivedParts).length;$("scanCaption").textContent="Получено "+count+" из "+total+" QR-фрагментов. Коды переключаются автоматически — держите камеру наведённой.";
      if(count===total){let packed="";for(let k=1;k<=total;k++){if(!receivedParts[k])return;packed+=receivedParts[k]}const decoded=packed.startsWith("LUMI1:")?LZString.decompressFromEncodedURIComponent(packed.slice(6)):null;if(decoded){finishScan(decoded);return}}
@@ -180,14 +310,35 @@ async function scanQR(){
 }
 async function finishScan(value){closeScanner();$("incoming").value=value;await applyData()}
 function closeScanner(){if(scanFrame)cancelAnimationFrame(scanFrame);scanFrame=null;if(scanStream)scanStream.getTracks().forEach(t=>t.stop());scanStream=null;$("scanVideo").srcObject=null;$("scanPanel").hidden=true;$("scanBtn").disabled=false}
+function refreshTorchControl(){
+ const button=$("torchBtn"),track=stream?.getVideoTracks()[0];let caps=null;
+ try{caps=track?.getCapabilities?.()||null}catch(e){}
+ const supported=!!(caps&&caps.torch===true);
+ if(button)button.hidden=!supported;
+ if(!supported){torchEnabled=false;if(button)button.setAttribute("aria-pressed","false")}
+ return supported;
+}
+function waitForVideoDimensions(video){
+ return new Promise(resolve=>{
+  let done=false;const timer=setTimeout(finish,1500);
+  const finish=()=>{if(done)return;done=true;clearTimeout(timer);video.removeEventListener("loadedmetadata",finish);video.removeEventListener("resize",finish);requestAnimationFrame(()=>requestAnimationFrame(()=>{adaptVideoFrame(video);resolve()}))};
+  video.addEventListener("loadedmetadata",finish,{once:true});video.addEventListener("resize",finish,{once:true});
+  if(video.readyState>=1&&video.videoWidth&&video.videoHeight)finish();
+ });
+}
 async function switchCamera(){
  if(role!=="camera"||!stream)return;
- const next=cameraFacing==="environment"?"user":"environment";
+ const next=cameraFacing==="environment"?"user":"environment",video=$("preview");
  try{
   const fresh=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:next},width:{ideal:1280},height:{ideal:720}},audio:false});
   const track=fresh.getVideoTracks()[0],old=stream.getVideoTracks()[0],sender=pc?.getSenders().find(s=>s.track===old);
-  if(sender)await sender.replaceTrack(track);
-  stream.removeTrack(old);old.stop();stream.addTrack(track);cameraFacing=next;$("preview").srcObject=stream;$("preview").onloadedmetadata=()=>adaptVideoFrame($("preview"));await $("preview").play().catch(()=>{});adaptVideoFrame($("preview"));
+  if(!track)throw new Error("Новая камера не вернула видеопоток.");
+  track.enabled=true;if(sender)await sender.replaceTrack(track);
+  video.pause();video.srcObject=null;stream.removeTrack(old);old.stop();stream.addTrack(track);cameraFacing=next;
+  video.classList.remove("portrait","landscape");const frame=video.closest(".local-video-frame");if(frame){frame.classList.remove("portrait","landscape");frame.style.aspectRatio="16 / 9";frame.style.height="auto"}
+  const canvas=$("nightVisionCanvas");if(canvas){canvas.width=0;canvas.height=0}
+  video.srcObject=stream;await video.play().catch(()=>{});await waitForVideoDimensions(video);
+  video.onloadedmetadata=()=>adaptVideoFrame(video);video.onresize=()=>adaptVideoFrame(video);adaptVideoFrame(video);refreshTorchControl();
   status(next==="environment"?"Включена основная камера.":"Включена фронтальная камера.");updateState();
  }catch(e){status("Не удалось переключить камеру: "+e.message)}
 }
@@ -204,19 +355,26 @@ function toggleMic(force,remote=false){
  $("cameraMicLabel").textContent="Микрофон ребёнка: "+(micEnabled?"вкл.":"выкл.");updateState()
 }
 async function setTorch(enabled){
- const track=stream?.getVideoTracks()[0],caps=track?.getCapabilities?.();if(!caps?.torch){status("Фонарик не поддерживается этой камерой.");return}
- try{await track.applyConstraints({advanced:[{torch:!!enabled}]});torchEnabled=!!enabled;$("torchBtn").textContent=torchEnabled?"Выключить фонарик":"Включить фонарик"}catch(e){status("Не удалось управлять фонариком: "+e.message)}
+ const track=stream?.getVideoTracks()[0];if(!track){status("Камера не запущена.");return}
+ try{
+  let caps=null;try{caps=track.getCapabilities?.()||null}catch(e){}
+  if(caps&&caps.torch!==true)throw new Error("Фонарик не поддерживается текущей камерой.");
+  await track.applyConstraints({advanced:[{torch:!!enabled}]});
+  torchEnabled=!!enabled;$("torchLabel").textContent=torchEnabled?"Выключить фонарик":"Фонарик";$("torchBtn").setAttribute("aria-pressed",String(torchEnabled));
+ }catch(e){torchEnabled=false;$("torchBtn").setAttribute("aria-pressed","false");status("Не удалось управлять фонариком: "+e.message);refreshTorchControl()}
 }
 async function shareData(){if(!$("outgoing").value)return status("Сначала создайте данные сопряжения.");try{if(navigator.share)await navigator.share({title:"Lumi Baby connection",text:$("outgoing").value});else await copyData()}catch(e){if(e.name!=="AbortError")status("Не удалось поделиться: "+e.message)}}
 async function copyData(){try{await navigator.clipboard.writeText($("outgoing").value);status("Данные скопированы.")}catch(e){status("Копирование недоступно. Выделите данные вручную.")}}
 function stop(){
- stopQrRotation();setScreenDim(false);closeScanner();$("qrPanel").hidden=true;pc?.close();pc=null;controlChannel=null;
+ stopQrRotation();setScreenDim(false);closeScanner();$("qrPanel").hidden=true;
+ nightVisionManual=false;setNightVision(false);
+ pc?.close();pc=null;controlChannel=null;
  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;remoteStream=null;$("preview").srcObject=null;const audio=$("remoteAudio");if(audio)audio.srcObject=null;
  $("startBtn").disabled=false;$("stopBtn").disabled=true;$("remoteFlipBtn").disabled=true;$("micBtn").disabled=true;$("parentMicBtn").disabled=true;$("torchBtn").hidden=true;
  $("incoming").value="";$("outgoing").value="";updateState();status("Устройство остановлено.");
 }
 document.querySelectorAll("[data-role]").forEach(b=>b.addEventListener("click",()=>{stop();setRole(b.dataset.role)}));
-$("themeBtn").onclick=()=>{const dark=document.body.classList.toggle("dark");$("themeIcon").innerHTML=dark?'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>':'<path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.5 8.5 0 1 0 20.2 15.1Z"/><path d="m17.5 3 .7 2.1 2.1.7-2.1.7-.7 2.1-.7-2.1-2.1-.7 2.1-.7.7-2.1Z"/>'};
+$("themeBtn").onclick=()=>{const dark=document.body.classList.toggle("dark");if(nightWasDark!==null)nightWasDark=dark;$("themeIcon").innerHTML=dark?'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>':'<path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.5 8.5 0 1 0 20.2 15.1Z"/><path d="m17.5 3 .7 2.1 2.1.7-2.1.7-.7 2.1-.7-2.1-2.1-.7 2.1-.7.7-2.1Z"/>'};
 $("startBtn").onclick=prepare;$("stopBtn").onclick=stop;$("createQrBtn").onclick=createData;$("scanBtn").onclick=scanQR;
 $("createBtn").onclick=createData;$("applyBtn").onclick=applyData;$("shareBtn").onclick=shareData;$("copyBtn").onclick=copyData;
 $("qrPrevBtn").onclick=()=>{stopQrRotation();if(qrIndex>0){qrIndex--;drawQR()}};$("qrNextBtn").onclick=()=>{stopQrRotation();if(qrIndex<qrParts.length-1){qrIndex++;drawQR()}};
@@ -314,5 +472,5 @@ $("fullscreenBtn").onclick=async()=>{try{
  }
  }catch(e){status("Не удалось открыть полноэкранный режим: "+e.message)}
 };
-setRole(role);updateState();
+setRole(role);updateState();initNightVision();
 })();
