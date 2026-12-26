@@ -1,9 +1,19 @@
-const CACHE = "lumi-baby-0.3.0";
-const CORE = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest", "./assets/icon.svg"];
+const CACHE = "lumi-baby-preview-1.0.26";
+const CORE = [
+  "./",
+  "./index.html",
+  "./styles.css?v=1.0.26",
+  "./local-app.js?v=1.0.26",
+  "./manifest.webmanifest",
+  "./assets/icon.svg"
+];
 
 self.addEventListener("install", event => {
-  self.skipWaiting();
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(CORE)));
+  event.waitUntil(
+    caches.open(CACHE)
+      .then(cache => cache.addAll(CORE))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", event => {
@@ -21,10 +31,15 @@ self.addEventListener("fetch", event => {
   event.respondWith(
     fetch(event.request)
       .then(response => {
+        if (!response.ok) return response;
         const copy = response.clone();
-        caches.open(CACHE).then(cache => cache.put(event.request, copy));
-        return response;
+        return caches.open(CACHE).then(cache => cache.put(event.request, copy)).then(() => response);
       })
-      .catch(() => caches.match(event.request))
+      .catch(async () => {
+        const cached = await caches.match(event.request);
+        if (cached) return cached;
+        if (event.request.mode === "navigate") return (await caches.match("./index.html")) || Response.error();
+        return Response.error();
+      })
   );
 });
