@@ -75,7 +75,7 @@ function configureNightMode(){
 function initNightMode(){
  try{
   const saved=JSON.parse(localStorage.getItem("lumi-night-settings")||"null");
-  if(saved){nightMode=["auto","schedule","manual"].includes(saved.mode)?saved.mode:"auto";nightManualActive=!!saved.manual;if(/^\\d{2}:\\d{2}$/.test(saved.start||""))$("nightStart").value=saved.start;if(/^\\d{2}:\\d{2}$/.test(saved.end||""))$("nightEnd").value=saved.end}
+  if(saved){nightMode=["auto","schedule","manual"].includes(saved.mode)?saved.mode:"auto";nightManualActive=!!saved.manual;if(/^\d{2}:\d{2}$/.test(saved.start||""))$("nightStart").value=saved.start;if(/^\d{2}:\d{2}$/.test(saved.end||""))$("nightEnd").value=saved.end}
  }catch{}
  $("nightModeSelect").value=nightMode;
  $("nightModeSelect").addEventListener("change",configureNightMode);
