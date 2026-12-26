@@ -106,3 +106,42 @@ body.dark .night-vision-btn[aria-pressed="true"]{background:linear-gradient(135d
 .image-settings-icon{width:22px;height:22px;}
 
 .connection-icon{display:block;width:25px;height:25px;}
+
+
+/* 1.0.22 stability fixes: keep inline camera preview and controls inside their layout boxes. */
+.local-video-frame{display:block;position:relative;width:100%;height:auto;min-height:220px;aspect-ratio:16/9;overflow:hidden;isolation:isolate}
+.local-video-frame.portrait,.local-video-frame.landscape{width:100%;height:auto;min-height:220px;aspect-ratio:16/9;margin-inline:0}
+.local-video-frame>.local-video{display:block;position:absolute;inset:0;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;visibility:visible;opacity:1}
+.local-video-frame>.night-vision-canvas{position:absolute;inset:0;width:100%;height:100%;max-width:100%;max-height:100%;z-index:1}
+.control-deck{display:grid;width:100%;min-width:0;grid-template-columns:minmax(0,1fr);gap:12px;box-sizing:border-box}
+.control-group{width:100%;min-width:0;box-sizing:border-box}
+.control-grid{display:grid;width:100%;min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.control-tile{width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+.control-options,.setting-field,.night-setting{min-width:0;max-width:100%;box-sizing:border-box}
+.setting-field select,.night-setting select{min-width:0;max-width:100%}
+#torchBtn[hidden],#cameraControls[hidden],#parentControls[hidden]{display:none!important}
+@media(max-width:420px){.control-group{padding:13px}.control-grid{gap:8px}.control-tile{padding:10px 8px;gap:8px}.control-tile-icon{width:34px;height:34px}.control-tile-copy b{font-size:10px}.control-tile-copy small{font-size:9px}.local-video-frame{min-height:190px}}
+
+/* 1.0.24: match the inline preview box to the actual camera stream orientation. */
+.local-video-frame.portrait{width:100%!important;height:auto!important;min-height:0!important;aspect-ratio:9/16!important;margin-inline:0!important}
+.local-video-frame.landscape{width:100%!important;height:auto!important;min-height:190px!important;aspect-ratio:16/9!important;margin-inline:0!important}
+.local-video-frame>.local-video{object-fit:contain!important}
+
+/* 1.0.25: keep iOS Safari's live video in normal layout flow; only overlays are layered. */
+.local-video-frame{display:flex!important;align-items:center;justify-content:center;position:relative!important;isolation:auto!important;overflow:hidden}
+.local-video-frame>.local-video{position:relative!important;inset:auto!important;z-index:1;width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;flex:0 1 auto;object-fit:contain!important;background:#242238}
+.local-video-frame>.night-vision-canvas{position:absolute!important;inset:0!important;z-index:2!important;width:100%!important;height:100%!important;object-fit:contain!important}
+.local-video-frame>.video-toolbar{z-index:3!important}
+.local-video-frame.portrait{aspect-ratio:9/16!important;min-height:0!important}
+.local-video-frame.landscape{aspect-ratio:16/9!important;min-height:190px!important}
+
+/* 1.0.26: balanced, consistent camera-control tiles on narrow screens. */
+#cameraControls .control-grid{align-items:stretch;gap:10px}
+#cameraControls .control-tile{min-height:132px;padding:14px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center;border-radius:18px}
+#cameraControls .control-tile-icon{width:44px;height:44px;border-radius:15px;display:grid;place-items:center;flex:none}
+#cameraControls .control-tile-icon svg{width:23px;height:23px;display:block}
+#cameraControls .control-tile-copy{width:100%;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+#cameraControls .control-tile-copy b{width:100%;font-size:12px;line-height:1.35;text-align:center;overflow-wrap:anywhere;white-space:normal}
+#cameraControls .control-tile-copy small{width:100%;margin:0;font-size:10px;line-height:1.35;text-align:center;white-space:normal}
+#cameraControls #torchBtn{grid-column:1/-1;width:calc(50% - 5px);justify-self:center;justify-content:center}
+@media(max-width:420px){#cameraControls .control-tile{min-height:128px;padding:12px 8px;gap:8px}#cameraControls .control-tile-icon{width:42px;height:42px}#cameraControls .control-tile-copy b{font-size:11px}#cameraControls .control-tile-copy small{font-size:9px}#cameraControls #torchBtn{width:calc(50% - 4px)}}
