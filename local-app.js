@@ -27,7 +27,7 @@ function setNightActive(value,reason){
  }else if(!active&&nightWasDark!==null){
   document.body.classList.toggle("dark",nightWasDark);nightWasDark=null;
  }
- $("preview").parentElement.classList.toggle("night-video",active);
+ $("preview").parentElement.classList.toggle("night-video",active);$("themeBtn").disabled=active;
  $("nightIndicator").textContent=active?"Ночь":"День";
  $("nightManualBtn").textContent=active?"Выключить ночной режим":"Включить ночной режим";
  $("nightManualBtn").setAttribute("aria-pressed",String(active));
