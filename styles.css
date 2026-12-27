@@ -203,3 +203,13 @@ body.dark .setup-transport-section .remote-connect-icon{background:#49405f;color
 .setup-stop-btn .ui-icon{position:static!important;display:block!important;float:none!important;flex:0 0 16px!important;width:16px!important;height:16px!important;margin:0!important;padding:0!important;transform:none!important;align-self:center!important;justify-self:auto!important;line-height:0!important}
 @media(max-width:420px){.setup-stop-btn{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important}.setup-role-section .role-icon{width:29px;height:29px;min-width:29px;border-radius:9px}}
 body.dark .setup-role-section .role-icon{background:#49405f;color:#d4c6ff}body.dark .setup-role-section .role-tab.active .role-icon{background:#594a78;color:#e5dcff}
+
+/* 1.0.34 — parent remote screen dim control */
+#parentControls .remote-screen-dim-tile{min-height:66px;display:flex;align-items:center;gap:10px;padding:11px;border:1px solid rgba(142,122,203,.13);border-radius:15px;background:rgba(255,255,255,.76);color:var(--ink);text-align:left}
+#parentControls .remote-screen-dim-tile .control-tile-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:12px;background:linear-gradient(145deg,#eee9fa,#e6def7);color:#806db9}
+#parentControls .remote-screen-dim-tile .control-icon{width:20px;height:20px}
+#parentControls .remote-screen-dim-tile .control-tile-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+#parentControls .remote-screen-dim-tile b{font-size:12px;color:var(--ink)}#parentControls .remote-screen-dim-tile small{font-size:10px;color:var(--muted)}
+#parentControls .remote-screen-dim-tile[aria-pressed="true"]{background:#eee9fa;border-color:#b9a9df}
+#parentControls .remote-screen-dim-tile:disabled{opacity:.45;cursor:not-allowed}
+body.dark #parentControls .remote-screen-dim-tile{background:#302b40;border-color:#514762;color:#f4efff}body.dark #parentControls .remote-screen-dim-tile .control-tile-icon{background:#49405f;color:#d4c6ff}body.dark #parentControls .remote-screen-dim-tile b{color:#f4efff}body.dark #parentControls .remote-screen-dim-tile small{color:#c9c0d8}
