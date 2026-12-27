@@ -1,6 +1,6 @@
 # Lumi Baby Monitor
 
-**Version / Версия: 1.0.35**
+**Version / Версия: 1.0.36**
 
 Lumi Baby turns two compatible devices into a family baby monitor: one device works as the **Child Camera**, while another acts as the **Parent Monitor**.
 
