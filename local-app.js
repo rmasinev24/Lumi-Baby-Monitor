@@ -1,7 +1,7 @@
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
-let role=localStorage.getItem("lumi-role")||"parent",transportMode=localStorage.getItem("lumi-transport")||"direct",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,qrTimer=null,receivedParts={},cameraFacing="environment",micEnabled=false,parentMicEnabled=false,remoteCameraMicEnabled=false,torchEnabled=false,screenDimmed=false,reconnectTimer=null,manualStop=false,nightVisionMode="off",nightVisionManual=false,nightVisionActive=false,nightVisionTimer=null,signalClient=null,signalChannel=null,pairCode=null,pairExpiresAt=0,pairExpiryTimer=null,offerSent=false,pendingRemoteCandidates=[],cloudflareSessionId=null,cloudflareRoomCreated=false,cloudflarePaired=false,;
+let role=localStorage.getItem("lumi-role")||"parent",transportMode=localStorage.getItem("lumi-transport")||"direct",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,qrTimer=null,receivedParts={},cameraFacing="environment",micEnabled=false,parentMicEnabled=false,remoteCameraMicEnabled=false,torchEnabled=false,screenDimmed=false,reconnectTimer=null,manualStop=false,nightVisionMode="off",nightVisionManual=false,nightVisionActive=false,nightVisionTimer=null,signalClient=null,signalChannel=null,pairCode=null,pairExpiresAt=0,pairExpiryTimer=null,offerSent=false,pendingRemoteCandidates=[],cloudflareSessionId=null,cloudflareRoomCreated=false,cloudflarePaired=false;
 const SESSION_KEY="lumi-v1-session";
 const status=message=>{$("status").textContent=message};
 function saveRole(){try{localStorage.setItem("lumi-role",role);localStorage.setItem(SESSION_KEY,JSON.stringify({role,savedAt:Date.now()}))}catch{}}
