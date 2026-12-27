@@ -95,12 +95,14 @@ test("1.0.34 uses square role icons and child camera naming", () => {
 
 
 test("1.0.34 adds remote screen dim control for direct and Cloudflare modes", () => {
-  assert.ok(html.includes('id="remoteScreenDimBtn"'));
-  assert.ok(html.includes('id="remoteScreenDimLabel"'));
-  assert.ok(app.includes('if(msg.type==="screenDim")setScreenDim(msg.enabled)'));
-  assert.ok(app.includes('sendCommand({type:"screenDim",enabled})'));
-  assert.ok(app.includes('cloudflareRequest("/api/command"'));
-  assert.ok(app.includes('cloudflareRequest("/api/commands/poll"'));
-  assert.ok(worker.includes('async sendCommand({ role, command })'));
-  assert.ok(worker.includes('async pollCommands({ role })'));
+  assert.ok(html.includes('id="cameraScreenDimBtn"'));
+  assert.ok(html.includes('id="cameraScreenDimLabel"'));
+  const cameraStart = html.indexOf('id="cameraControls"');
+  const parentStart = html.indexOf('id="parentControls"');
+  const cameraControls = html.slice(cameraStart, parentStart);
+  assert.ok(cameraControls.indexOf('id="flipBtn"') < cameraControls.indexOf('id="cameraScreenDimBtn"'));
+  assert.ok(cameraControls.indexOf('id="cameraScreenDimBtn"') < cameraControls.indexOf('id="cameraMicBtn"'));
+  assert.ok(!html.includes('id="remoteScreenDimBtn"'));
+  assert.ok(app.includes('$("cameraScreenDimBtn").onclick=()=>setScreenDim(!screenDimmed)'));
+  assert.ok(app.includes('$("cameraScreenDimLabel").textContent=label'));
 });
