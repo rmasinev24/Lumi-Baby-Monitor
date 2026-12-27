@@ -36,7 +36,7 @@ Lumi Baby превращает два совместимых устройств�
 - Переключение камеры с родительского устройства.
 - Включение и выключение микрофона детской камеры.
 - Изменение качества видео с родительского монитора.
-- **Удалённое затемнение экрана детской камеры:** родитель может погасить экран устройства рядом с ребёнком; касание затемнённого экрана на самой камере возвращает изображение.
+- **Кнопка «Затемнить экран» в блоке «Камера и звук»:** родитель может погасить экран устройства рядом с ребёнком; касание затемнённого экрана на самой камере возвращает изображение.
 - В режиме прямого соединения команды управления передаются по WebRTC DataChannel. В режиме Cloudflare команды затемнения доставляются через защищённый по коду сопряжения канал Worker.
 
 ### 5. Интерфейс и дополнительные функции / UI and additional features
@@ -58,7 +58,7 @@ Lumi Baby — веб-приложение формата PWA для соврем
 ## Архитектура / Architecture
 
 - **Direct mode:** WebRTC peer-to-peer media. Metered Realtime provides signaling for SDP/ICE exchange; it is not the media relay.
-- **Cloudflare mode:** Cloudflare Worker and Durable Objects manage temporary pairing rooms and remote screen-dimming commands; Cloudflare Realtime SFU relays audio/video.
+- **Cloudflare mode:** Cloudflare Worker and Durable Objects manage temporary pairing rooms; Cloudflare Realtime SFU relays audio/video.
 - The production Worker is deployed separately from the static PWA. Its deployment configuration is in `wrangler.toml` and `.github/workflows/deploy-sfu-worker.yml`.
 - Credentials are stored in GitHub Actions secrets/variables and Cloudflare Worker secrets. Never commit secret values or paste them into issues or chat.
 
