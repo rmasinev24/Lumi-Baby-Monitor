@@ -128,3 +128,13 @@ test("1.0.37 sends processed Night Vision frames to both transports", () => {
   assert.ok(app.includes('if(sender&&!nightVisionActive)await sender.replaceTrack(track)'));
   assert.ok(app.includes('Math.min(1,640/video.videoWidth)'));
 });
+
+
+test("1.0.37 Night Vision replaces the outgoing camera track with the processed canvas track", () => {
+  assert.ok(app.includes('function getNightVisionTrack()'));
+  assert.ok(app.includes('canvas.captureStream(10)'));
+  assert.ok(app.includes('await sender.replaceTrack(outputTrack)'));
+  assert.ok(app.includes('const outgoingTracks=stream.getTracks().map(track=>track.kind==="video"&&nightVisionActive?getNightVisionTrack():track)'));
+  assert.ok(app.includes('if(sender&&!nightVisionActive)await sender.replaceTrack(track)'));
+  assert.ok(app.includes('function stopNightVisionCapture()'));
+});
