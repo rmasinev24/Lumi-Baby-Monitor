@@ -47,7 +47,7 @@ function getNightVisionTrack(){
  return track;
 }
 async function syncNightVisionSender(){
- if(role!=="camera"||!stream)return;
+ if(role!=="camera"||!stream||manualStop)return;
  const rawTrack=stream.getVideoTracks()[0];
  if(!rawTrack)return;
  const outputTrack=nightVisionActive?getNightVisionTrack():rawTrack;
