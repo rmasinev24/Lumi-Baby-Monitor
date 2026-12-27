@@ -72,8 +72,6 @@ export class LumiRoom {
       if (path === "/api/subscribe") return await this.subscribe(body);
       if (path === "/api/renegotiate") return await this.renegotiate(body);
       if (path === "/api/room/leave") return await this.leave(body);
-      if (path === "/api/command") return await this.sendCommand(body);
-      if (path === "/api/commands/poll") return await this.pollCommands(body);
       return json({ error: "Not found" }, 404);
     } catch (error) {
       return json({ error: error.message || "SFU request failed" }, 502);
@@ -93,7 +91,6 @@ export class LumiRoom {
     if (this.room.participants.camera) return json({ error: "Pairing room already exists" }, 409);
     this.room.createdAt = Date.now();
     this.room.participants.camera = { joined: true, sessionId: null };
-    this.room.commands = [];
     await this.save();
     return json({ ok: true });
   }
@@ -149,22 +146,6 @@ export class LumiRoom {
       method: "PUT", body: { sessionDescription }
     });
     return json(result);
-  }
-  async sendCommand({ role, command }) {
-    if (role !== "parent" || !this.room.participants.parent?.joined || !this.room.participants.camera?.joined) return json({ error: "Both devices must be connected" }, 403);
-    if (!command || command.type !== "screenDim" || typeof command.enabled !== "boolean") return json({ error: "Unsupported remote command" }, 400);
-    const commands = Array.isArray(this.room.commands) ? this.room.commands : [];
-    commands.push({ type: "screenDim", enabled: command.enabled, createdAt: Date.now() });
-    this.room.commands = commands.slice(-10);
-    await this.save();
-    return json({ ok: true });
-  }
-  async pollCommands({ role }) {
-    if (role !== "camera" || !this.room.participants.camera?.joined) return json({ error: "Only the connected camera can receive commands" }, 403);
-    const commands = Array.isArray(this.room.commands) ? this.room.commands : [];
-    this.room.commands = [];
-    await this.save();
-    return json({ commands });
   }
   async leave({ role }) {
     if (!["camera", "parent"].includes(role)) return json({ error: "Invalid role" }, 400);
