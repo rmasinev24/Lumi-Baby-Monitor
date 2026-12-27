@@ -1,7 +1,7 @@
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
-let role=localStorage.getItem("lumi-role")||"parent",transportMode=localStorage.getItem("lumi-transport")||"direct",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,qrTimer=null,receivedParts={},cameraFacing="environment",micEnabled=false,parentMicEnabled=false,remoteCameraMicEnabled=false,torchEnabled=false,screenDimmed=false,reconnectTimer=null,manualStop=false,nightVisionMode="off",nightVisionManual=false,nightVisionActive=false,nightVisionTimer=null,signalClient=null,signalChannel=null,pairCode=null,pairExpiresAt=0,pairExpiryTimer=null,offerSent=false,pendingRemoteCandidates=[],cloudflareSessionId=null,cloudflareRoomCreated=false,cloudflarePaired=false,cloudflareCommandTimer=null,cloudflareCommandBusy=false,remoteScreenDimmed=false;
+let role=localStorage.getItem("lumi-role")||"parent",transportMode=localStorage.getItem("lumi-transport")||"direct",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,qrTimer=null,receivedParts={},cameraFacing="environment",micEnabled=false,parentMicEnabled=false,remoteCameraMicEnabled=false,torchEnabled=false,screenDimmed=false,reconnectTimer=null,manualStop=false,nightVisionMode="off",nightVisionManual=false,nightVisionActive=false,nightVisionTimer=null,signalClient=null,signalChannel=null,pairCode=null,pairExpiresAt=0,pairExpiryTimer=null,offerSent=false,pendingRemoteCandidates=[],cloudflareSessionId=null,cloudflareRoomCreated=false,cloudflarePaired=false,;
 const SESSION_KEY="lumi-v1-session";
 const status=message=>{$("status").textContent=message};
 function saveRole(){try{localStorage.setItem("lumi-role",role);localStorage.setItem(SESSION_KEY,JSON.stringify({role,savedAt:Date.now()}))}catch{}}
@@ -17,7 +17,7 @@ function setRole(next){
  $("preview").muted=role==="camera";$("preview").srcObject=null;$("torchBtn").hidden=role!=="camera"||!stream;$("torchBtn").disabled=!stream;
 }
 function adaptVideoFrame(video){const frame=video?.closest(".local-video-frame");if(!frame)return;const w=video.videoWidth||0,h=video.videoHeight||0;const portrait=w>0&&h>0&&h>w;frame.classList.toggle("portrait",portrait);frame.classList.toggle("landscape",w>0&&h>0&&!portrait);frame.style.width="100%";frame.style.height="auto";frame.style.minHeight=portrait?"0":"190px";frame.style.aspectRatio=w>0&&h>0?`${w} / ${h}`:"16 / 9";video.style.display="block";video.style.visibility="visible";video.style.opacity="1";}
-function setScreenDim(value){screenDimmed=!!value;$("screenDimOverlay").hidden=!screenDimmed;$("screenDimLabel").textContent=screenDimmed?"Включить экран":"Затемнить экран";$("screenDimBtn").setAttribute("aria-pressed",String(screenDimmed));}
+function setScreenDim(value){screenDimmed=!!value;$("screenDimOverlay").hidden=!screenDimmed;const label=screenDimmed?"Включить экран":"Затемнить экран";$("screenDimLabel").textContent=label;$("screenDimBtn").setAttribute("aria-pressed",String(screenDimmed));$("cameraScreenDimLabel").textContent=label;$("cameraScreenDimBtn").setAttribute("aria-pressed",String(screenDimmed));}
 function setNightVision(active){
  const next=!!active,changed=next!==nightVisionActive;
  nightVisionActive=next;
@@ -147,15 +147,14 @@ function updateState(){
 }
 function setControlChannel(channel){
  controlChannel=channel;
- channel.onopen=()=>{$("remoteFlipBtn").disabled=false;$("micBtn").disabled=false;$("remoteScreenDimBtn").disabled=false;status("Канал управления готов. Соединение установлено.")};
- channel.onclose=()=>{$("remoteFlipBtn").disabled=true;$("micBtn").disabled=true;$("remoteScreenDimBtn").disabled=true;status("Канал управления закрыт.")};
+ channel.onopen=()=>{$("remoteFlipBtn").disabled=false;$("micBtn").disabled=false;status("Канал управления готов. Соединение установлено.")};
+ channel.onclose=()=>{$("remoteFlipBtn").disabled=true;$("micBtn").disabled=true;status("Канал управления закрыт.")};
  channel.onmessage=async event=>{
   let msg;try{msg=JSON.parse(event.data)}catch{return}
   if(role!=="camera")return;
   if(msg.type==="flip")await switchCamera();
   if(msg.type==="quality")await setQuality(msg.value);
   if(msg.type==="mic")toggleMic(msg.enabled);
-  if(msg.type==="screenDim")setScreenDim(msg.enabled);
   if(msg.type==="torch")await setTorch(msg.enabled);
  };
 }
@@ -244,33 +243,6 @@ async function cloudflareRequest(path,body){
 }
 async function createCloudflareRoom(){
  await cloudflareRequest("/api/room/create",{role:"camera"});cloudflareRoomCreated=true;
- startCloudflareCommandPolling();
-}
-function startCloudflareCommandPolling(){
- if(cloudflareCommandTimer)clearInterval(cloudflareCommandTimer);
- cloudflareCommandTimer=setInterval(async()=>{
-  if(manualStop||role!=="camera"||transportMode!=="cloudflare"||!pairCode||cloudflareCommandBusy)return;
-  cloudflareCommandBusy=true;
-  try{
-   const result=await cloudflareRequest("/api/commands/poll",{role:"camera"});
-   for(const command of result.commands||[]){
-    if(command.type==="screenDim"&&typeof command.enabled==="boolean")setScreenDim(command.enabled);
-   }
-  }catch(error){if(!manualStop)console.warn("Cloudflare remote command poll failed",error)}
-  finally{cloudflareCommandBusy=false}
- },900);
-}
-async function setRemoteScreenDim(){
- if(role!=="parent")return;
- const enabled=!remoteScreenDimmed;
- if(transportMode==="cloudflare"){
-  try{await cloudflareRequest("/api/command",{role:"parent",command:{type:"screenDim",enabled}})}
-  catch(error){status("Не удалось изменить яркость экрана: "+error.message);return}
- }else if(!sendCommand({type:"screenDim",enabled}))return;
- remoteScreenDimmed=enabled;
- $("remoteScreenDimLabel").textContent=enabled?"Включить экран":"Затемнить экран";
- $("remoteScreenDimBtn").setAttribute("aria-pressed",String(enabled));
- status(enabled?"Экран детской камеры затемнён.":"Экран детской камеры включён.");
 }
 async function joinCloudflareRoom(){
  await cloudflareRequest("/api/room/join",{role:"parent"});
@@ -483,11 +455,11 @@ async function setTorch(enabled){
 async function shareData(){if(!$("outgoing").value)return status("Сначала создайте данные сопряжения.");try{if(navigator.share)await navigator.share({title:"Lumi Baby connection",text:$("outgoing").value});else await copyData()}catch(e){if(e.name!=="AbortError")status("Не удалось поделиться: "+e.message)}}
 async function copyData(){try{await navigator.clipboard.writeText($("outgoing").value);status("Данные скопированы.")}catch(e){status("Копирование недоступно. Выделите данные вручную.")}}
 function stop(){
- manualStop=true;stopQrRotation();if(cloudflareCommandTimer){clearInterval(cloudflareCommandTimer);cloudflareCommandTimer=null}cloudflareCommandBusy=false;setScreenDim(false);closeScanner();$("qrPanel").hidden=true;
+ manualStop=true;stopQrRotation();setScreenDim(false);closeScanner();$("qrPanel").hidden=true;
  nightVisionManual=false;setNightVision(false);
  pc?.close();pc=null;controlChannel=null;clearPairExpiry();if(transportMode==="cloudflare"&&pairCode){cloudflareRequest("/api/room/leave",{role}).catch(()=>{});}cloudflareSessionId=null;cloudflareRoomCreated=false;pairCode=null;offerSent=false;pendingRemoteCandidates=[];closeSignalling();$("pairCodeCard").hidden=true;$("pairCodeInput").value="";$("pairCodeDisplay").textContent="--------";
  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;remoteStream=null;$("preview").srcObject=null;const audio=$("remoteAudio");if(audio)audio.srcObject=null;
- $("startBtn").disabled=false;$("stopBtn").disabled=true;$("remoteFlipBtn").disabled=true;$("micBtn").disabled=true;$("remoteScreenDimBtn").disabled=true;remoteScreenDimmed=false;$("remoteScreenDimLabel").textContent="Затемнить экран";$("remoteScreenDimBtn").setAttribute("aria-pressed","false");$("parentMicBtn").disabled=true;$("torchBtn").hidden=true;
+ $("startBtn").disabled=false;$("stopBtn").disabled=true;$("remoteFlipBtn").disabled=true;$("micBtn").disabled=true;$("parentMicBtn").disabled=true;$("torchBtn").hidden=true;
  $("incoming").value="";$("outgoing").value="";updateState();status("Устройство остановлено.");
 }
 document.querySelectorAll("[data-role]").forEach(b=>b.addEventListener("click",()=>{stop();setRole(b.dataset.role)}));
@@ -497,7 +469,7 @@ $("qrPrevBtn").onclick=()=>{stopQrRotation();if(qrIndex>0){qrIndex--;drawQR()}};
 $("cancelScanBtn").onclick=closeScanner;$("flipBtn").onclick=switchCamera;$("qualitySelect").onchange=e=>setQuality(e.target.value);
 $("parentMicBtn").onclick=toggleParentMic;
 $("screenDimBtn").onclick=()=>setScreenDim(!screenDimmed);$("screenDimOverlay").onclick=()=>setScreenDim(false);
-$("remoteFlipBtn").onclick=()=>sendCommand({type:"flip"});$("remoteScreenDimBtn").onclick=setRemoteScreenDim;$("remoteQuality").onchange=e=>sendCommand({type:"quality",value:e.target.value});$("micBtn").onclick=()=>{remoteCameraMicEnabled=!remoteCameraMicEnabled;$("remoteMicLabel").textContent="Микрофон ребёнка: "+(remoteCameraMicEnabled?"вкл.":"выкл.");sendCommand({type:"mic",enabled:remoteCameraMicEnabled})};$("cameraMicBtn").onclick=()=>toggleMic();
+$("remoteFlipBtn").onclick=()=>sendCommand({type:"flip"});$("cameraScreenDimBtn").onclick=()=>setScreenDim(!screenDimmed);$("remoteQuality").onchange=e=>sendCommand({type:"quality",value:e.target.value});$("micBtn").onclick=()=>{remoteCameraMicEnabled=!remoteCameraMicEnabled;$("remoteMicLabel").textContent="Микрофон ребёнка: "+(remoteCameraMicEnabled?"вкл.":"выкл.");sendCommand({type:"mic",enabled:remoteCameraMicEnabled})};$("cameraMicBtn").onclick=()=>toggleMic();
 $("torchBtn").onclick=()=>setTorch(!torchEnabled);
 
 
