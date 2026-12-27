@@ -400,7 +400,7 @@ function closeScanner(){if(scanFrame)cancelAnimationFrame(scanFrame);scanFrame=n
 function refreshTorchControl(){
  const button=$("torchBtn"),track=stream?.getVideoTracks()[0];
  const available=role==="camera"&&!!track&&track.readyState==="live";
- if(button){button.hidden=!available;button.disabled=!available;button.title=available?"Попробовать включить или выключить фонарик камеры":"Сначала запустите камеру";}
+ if(button){button.hidden=role!=="camera";button.disabled=!available;button.title=available?"Включить или выключить фонарик камеры":"Запустите камеру, чтобы проверить доступность фонарика";}
  if(!available){torchEnabled=false;if(button)button.setAttribute("aria-pressed","false");$("torchLabel").textContent="Фонарик";}
  return available;
 }
