@@ -1,7 +1,7 @@
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
-let role=localStorage.getItem("lumi-role")||"parent",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,qrTimer=null,receivedParts={},cameraFacing="environment",micEnabled=false,parentMicEnabled=false,remoteCameraMicEnabled=false,torchEnabled=false,screenDimmed=false,reconnectTimer=null,manualStop=false,nightVisionMode="off",nightVisionManual=false,nightVisionActive=false,nightVisionTimer=null,signalClient=null,signalChannel=null,pairCode=null,pairExpiresAt=0,pairExpiryTimer=null,offerSent=false,pendingRemoteCandidates=[];
+let role=localStorage.getItem("lumi-role")||"parent",transportMode=localStorage.getItem("lumi-transport")||"direct",pc=null,stream=null,remoteStream=null,scanStream=null,scanFrame=null,controlChannel=null,qrParts=[],qrIndex=0,qrTimer=null,receivedParts={},cameraFacing="environment",micEnabled=false,parentMicEnabled=false,remoteCameraMicEnabled=false,torchEnabled=false,screenDimmed=false,reconnectTimer=null,manualStop=false,nightVisionMode="off",nightVisionManual=false,nightVisionActive=false,nightVisionTimer=null,signalClient=null,signalChannel=null,pairCode=null,pairExpiresAt=0,pairExpiryTimer=null,offerSent=false,pendingRemoteCandidates=[],cloudflareSessionId=null,cloudflareRoomCreated=false,cloudflarePaired=false;
 const SESSION_KEY="lumi-v1-session";
 const status=message=>{$("status").textContent=message};
 function saveRole(){try{localStorage.setItem("lumi-role",role);localStorage.setItem(SESSION_KEY,JSON.stringify({role,savedAt:Date.now()}))}catch{}}
@@ -9,8 +9,8 @@ function setRole(next){
  setScreenDim(false);$("screenDimBtn").hidden=next!=="camera";
  role=next;saveRole();
  document.querySelectorAll("[data-role]").forEach(b=>b.classList.toggle("active",b.dataset.role===role));
- $("roleTitle").textContent=role==="camera"?"Детский блок":"Родительский монитор";
- $("videoTitle").textContent=role==="camera"?"Предпросмотр камеры":"Видео с детского блока";
+ $("roleTitle").textContent=role==="camera"?"Детская камера":"Родительский монитор";
+ $("videoTitle").textContent=role==="camera"?"Видео с детской камеры":"Видео с детской камеры";
  $("roleHelp").textContent=role==="camera"?"Запустите камеру, затем создайте временный код подключения.":"Запустите монитор, введите код с детского блока и подключитесь.";
  $("pairHelp").textContent=role==="camera"?"Создайте код на этом устройстве. Он будет действовать 5 минут.":"Введите временный код, показанный на детском устройстве.";
  $("createCodeBtn").hidden=role!=="camera";$("childCodePanel").hidden=role!=="camera";$("parentCodePanel").hidden=role!=="parent";$("cameraControls").hidden=role!=="camera";$("parentControls").hidden=role!=="parent";
@@ -198,12 +198,13 @@ function setupPeer(){
 }
 async function prepare(){
  try{
+  manualStop=false;
   if(!navigator.mediaDevices?.getUserMedia)throw new Error("Браузер не поддерживает доступ к камере/микрофону. Откройте страницу по HTTPS.");
-  pc?.close();remoteStream=null;$("preview").srcObject=null;if(stream)stream.getTracks().forEach(t=>t.stop());setupPeer();
+  pc?.close();remoteStream=null;cloudflareSessionId=null;cloudflarePaired=false;$("preview").srcObject=null;if(stream)stream.getTracks().forEach(t=>t.stop());if(transportMode==="direct")setupPeer();
   const constraints=role==="camera"?{video:{facingMode:{ideal:cameraFacing},width:{ideal:1920},height:{ideal:1080}},audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}:{audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}};
   setNightVision(false);
   stream=await navigator.mediaDevices.getUserMedia(constraints);
-  stream.getTracks().forEach(t=>{if(t.kind==="audio")t.enabled=false;pc.addTrack(t,stream)});
+  stream.getTracks().forEach(t=>{if(t.kind==="audio")t.enabled=false;if(transportMode==="direct")pc.addTrack(t,stream)});
   if(role==="camera"){const video=$("preview");video.autoplay=true;video.muted=true;video.playsInline=true;video.setAttribute("playsinline","");video.setAttribute("webkit-playsinline","");video.classList.remove("night-vision-active");$("nightVisionCanvas").hidden=true;video.srcObject=stream;adaptVideoFrame(video);await video.play().catch(()=>{});await waitForVideoDimensions(video);await video.play().catch(()=>{});refreshTorchControl(); }
   else $("preview").srcObject=null;
   $("startBtn").disabled=true;$("stopBtn").disabled=false;micEnabled=false;parentMicEnabled=false;remoteCameraMicEnabled=false;$("cameraMicLabel").textContent="Микрофон ребёнка: выкл.";$("remoteMicLabel").textContent="Микрофон ребёнка: выкл.";$("parentMicLabel").textContent="Микрофон родителя: выкл.";$("parentMicBtn").disabled=role!=="parent";updateState();status(role==="camera"?"Камера запущена. Создайте код подключения.":"Монитор запущен. Введите код детского блока.");
@@ -218,6 +219,71 @@ function waitIce(){
   const timer=setTimeout(finish,20000);
   pc.addEventListener("icegatheringstatechange",check);
  });
+}
+
+
+const CLOUDFLARE_WORKER_URL="https://lumi-baby-sfu.rmasinev24.workers.dev";
+function setTransportMode(mode){
+ if(!["direct","cloudflare"].includes(mode))return;
+ if(pc||stream){status("Сначала остановите устройство, затем смените способ подключения.");return}
+ transportMode=mode;try{localStorage.setItem("lumi-transport",mode)}catch{}
+ $("transportDirectBtn").classList.toggle("active",mode==="direct");
+ $("transportCloudflareBtn").classList.toggle("active",mode==="cloudflare");
+ $("transportDirectBtn").setAttribute("aria-pressed",String(mode==="direct"));
+ $("transportCloudflareBtn").setAttribute("aria-pressed",String(mode==="cloudflare"));
+ $("transportHelp").textContent=mode==="direct"
+  ?"Оба устройства в одной сети Wi‑Fi? Выбирайте этот способ: видео и звук передаются напрямую."
+  :"Устройства в разных сетях или первый способ не подключается? Попробуйте этот вариант: видео и звук передаются через сервер.";
+}
+async function cloudflareRequest(path,body){
+ const response=await fetch(CLOUDFLARE_WORKER_URL+path,{method:"POST",headers:{"Content-Type":"application/json","X-Lumi-Pair-Code":pairCode},body:JSON.stringify(body||{})});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok||data.error)throw new Error(data.error||("Cloudflare Worker: HTTP "+response.status));
+ return data;
+}
+async function createCloudflareRoom(){
+ await cloudflareRequest("/api/room/create",{role:"camera"});cloudflareRoomCreated=true;
+}
+async function joinCloudflareRoom(){
+ await cloudflareRequest("/api/room/join",{role:"parent"});
+}
+async function setupCloudflareMedia(){
+ if(!pairCode)throw new Error("Сначала создайте или введите код подключения.");
+ const created=await cloudflareRequest("/api/session",{role});
+ cloudflareSessionId=created.sessionId;
+ const peer=new RTCPeerConnection({iceServers:[]});pc=peer;
+ peer.ontrack=event=>{attachRemote(event.streams[0]||event.track);if(event.track){event.track.onunmute=()=>attachRemote(event.streams[0]||event.track);event.track.onended=updateState}if(!cloudflarePaired){cloudflarePaired=true;pairingCompleted();$("transportStatus").textContent="Через интернет · подключено";status("Второе устройство подключено через Cloudflare.")}};
+ peer.onconnectionstatechange=()=>{updateState();if(peer.connectionState==="connected"){ $("transportStatus").textContent="Через интернет · ожидание второго устройства";status("Соединение с Cloudflare установлено. Ожидаем второе устройство…")}else if(peer.connectionState==="failed"||peer.connectionState==="disconnected")status("Соединение Cloudflare: "+peer.connectionState)};
+ const senders=[];
+ for(const track of stream.getTracks()){
+  const sender=peer.addTrack(track,stream);senders.push({sender,track});
+ }
+ const offer=await peer.createOffer();await peer.setLocalDescription(offer);await waitIce();
+ const tracks=senders.map(({sender,track})=>{
+  const transceiver=peer.getTransceivers().find(t=>t.sender===sender);
+  if(!transceiver?.mid)throw new Error("Не удалось определить MID медиадорожки.");
+  return {location:"local",mid:transceiver.mid,trackName:role==="camera"?(track.kind==="video"?"camera-video":"camera-audio"):"parent-audio"};
+ });
+ const published=await cloudflareRequest("/api/publish",{role,sessionDescription:peer.localDescription,tracks});
+ if(!published.sessionDescription)throw new Error("Cloudflare не вернул SDP-ответ для публикации.");
+ await peer.setRemoteDescription(published.sessionDescription);
+ status("Медиа опубликовано в Cloudflare. Ожидаем второе устройство…");
+ for(let attempt=0;attempt<60;attempt++){
+  if(manualStop||!pc)throw new Error("Подключение остановлено.");
+  try{
+   const subscribed=await cloudflareRequest("/api/subscribe",{role});
+   if(!subscribed.sessionDescription)throw new Error("Cloudflare не вернул SDP-предложение подписки.");
+   await peer.setRemoteDescription(subscribed.sessionDescription);
+   const answer=await peer.createAnswer();await peer.setLocalDescription(answer);await waitIce();
+   await cloudflareRequest("/api/renegotiate",{role,sessionDescription:peer.localDescription});
+   status("Через интернет подключает входящее видео и звук…");
+   return;
+  }catch(error){
+   if(!/not published yet|HTTP 409/i.test(error.message))throw error;
+   await new Promise(resolve=>setTimeout(resolve,1000));
+  }
+ }
+ throw new Error("Второе устройство не опубликовало медиа за 60 секунд.");
 }
 
 const METERED_PUBLISHABLE_KEY="pk_live_8999cda1c4c10575b713f8ca4b1902079f661445";
@@ -241,13 +307,13 @@ function updatePairCountdown(){
  const left=Math.max(0,pairExpiresAt-Date.now()),mm=String(Math.floor(left/60000)).padStart(2,"0"),ss=String(Math.floor(left%60000/1000)).padStart(2,"0");
  $("pairCodeTimer").textContent=left>0?"Действует "+mm+":"+ss:"Срок действия кода истёк";if(left<=0)expirePairCode();
 }
-function expirePairCode(){if(!pairCode||pc?.connectionState==="connected")return;clearPairExpiry();pairCode=null;offerSent=false;$("pairCodeCard").hidden=true;closeSignalling();status("Время действия кода истекло. Создайте новый код подключения.")}
+function expirePairCode(){if(!pairCode||cloudflarePaired||(transportMode==="direct"&&pc?.connectionState==="connected"))return;clearPairExpiry();pairCode=null;offerSent=false;$("pairCodeCard").hidden=true;closeSignalling();status("Время действия кода истекло. Создайте новый код подключения.")}
 async function createPairCode(){
- try{if(role!=="camera"||!pc)throw new Error("Сначала запустите детский блок.");await closeSignalling();clearPairExpiry();pendingRemoteCandidates=[];offerSent=false;pairCode=makePairCode();pairExpiresAt=Date.now()+PAIR_CODE_TTL_MS;await connectSignalling(pairCode);$("pairCodeDisplay").textContent=pairCode;$("pairCodeCard").hidden=false;updatePairCountdown();pairExpiryTimer=setInterval(updatePairCountdown,1000);status("Код создан. Введите его на родительском устройстве в течение 5 минут.")}
+ try{if(role!=="camera"||!stream)throw new Error("Сначала запустите детский блок.");await closeSignalling();clearPairExpiry();pendingRemoteCandidates=[];offerSent=false;pairCode=makePairCode();pairExpiresAt=Date.now()+PAIR_CODE_TTL_MS;if(transportMode==="cloudflare"){await createCloudflareRoom();setupCloudflareMedia().catch(e=>status("Ошибка Cloudflare: "+e.message))}else await connectSignalling(pairCode);$("pairCodeDisplay").textContent=pairCode;$("pairCodeCard").hidden=false;updatePairCountdown();pairExpiryTimer=setInterval(updatePairCountdown,1000);status("Код создан. Введите его на родительском устройстве в течение 5 минут.")}
  catch(e){status("Не удалось создать код: "+e.message)}
 }
 async function connectWithCode(){
- try{if(role!=="parent"||!pc)throw new Error("Сначала запустите родительский монитор.");const code=$("pairCodeInput").value.trim().toUpperCase().replace(/[^A-Z0-9]/g,"");if(code.length!==8)throw new Error("Введите полный 8-символьный код.");$("connectCodeBtn").disabled=true;pendingRemoteCandidates=[];pairCode=code;offerSent=false;await connectSignalling(code);await publishSignal({type:"parent-join"});status("Код принят. Ожидаем предложение от детского блока…")}
+ try{if(role!=="parent"||!stream)throw new Error("Сначала запустите родительский монитор.");const code=$("pairCodeInput").value.trim().toUpperCase().replace(/[^A-Z0-9]/g,"");if(code.length!==8)throw new Error("Введите полный 8-символьный код.");$("connectCodeBtn").disabled=true;pendingRemoteCandidates=[];pairCode=code;offerSent=false;if(transportMode==="cloudflare"){await joinCloudflareRoom();status("Код принят. Подключаемся через Cloudflare…");await setupCloudflareMedia()}else{await connectSignalling(code);await publishSignal({type:"parent-join"});status("Код принят. Ожидаем предложение от детского блока…")}}
  catch(e){status("Не удалось подключиться: "+e.message)}
  finally{$("connectCodeBtn").disabled=false}
 }
@@ -264,7 +330,7 @@ async function handleSignalMessage(data){
  if(data.type==="ice-candidate"&&data.candidate){if(!pc)return;if(!pc.remoteDescription){pendingRemoteCandidates.push(data.candidate);return}try{await pc.addIceCandidate(data.candidate)}catch(e){status("Не удалось применить ICE-кандидат: "+e.message)}}
 }
 async function drainRemoteCandidates(){if(!pc?.remoteDescription)return;const queued=pendingRemoteCandidates.splice(0);for(const candidate of queued){try{await pc.addIceCandidate(candidate)}catch(e){status("Не удалось применить ICE-кандидат: "+e.message)}}}
-function pairingCompleted(){clearPairExpiry();$("pairCodeCard").hidden=true;$("pairCodeTimer").textContent="Сопряжение выполнено";$("pairCodeInput").value="";closeSignalling()}
+function pairingCompleted(){clearPairExpiry();$("pairCodeCard").hidden=true;$("pairCodeTimer").textContent="Сопряжение выполнено";$("pairCodeInput").value="";if(transportMode==="direct")closeSignalling()}
 function stopQrRotation(){if(qrTimer){clearInterval(qrTimer);qrTimer=null}}
 function drawQR(){
  const target=$("qrCode");target.innerHTML="";
@@ -389,16 +455,16 @@ async function setTorch(enabled){
 async function shareData(){if(!$("outgoing").value)return status("Сначала создайте данные сопряжения.");try{if(navigator.share)await navigator.share({title:"Lumi Baby connection",text:$("outgoing").value});else await copyData()}catch(e){if(e.name!=="AbortError")status("Не удалось поделиться: "+e.message)}}
 async function copyData(){try{await navigator.clipboard.writeText($("outgoing").value);status("Данные скопированы.")}catch(e){status("Копирование недоступно. Выделите данные вручную.")}}
 function stop(){
- stopQrRotation();setScreenDim(false);closeScanner();$("qrPanel").hidden=true;
+ manualStop=true;stopQrRotation();setScreenDim(false);closeScanner();$("qrPanel").hidden=true;
  nightVisionManual=false;setNightVision(false);
- pc?.close();pc=null;controlChannel=null;clearPairExpiry();pairCode=null;offerSent=false;pendingRemoteCandidates=[];closeSignalling();$("pairCodeCard").hidden=true;$("pairCodeInput").value="";$("pairCodeDisplay").textContent="--------";
+ pc?.close();pc=null;controlChannel=null;clearPairExpiry();if(transportMode==="cloudflare"&&pairCode){cloudflareRequest("/api/room/leave",{role}).catch(()=>{});}cloudflareSessionId=null;cloudflareRoomCreated=false;pairCode=null;offerSent=false;pendingRemoteCandidates=[];closeSignalling();$("pairCodeCard").hidden=true;$("pairCodeInput").value="";$("pairCodeDisplay").textContent="--------";
  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;remoteStream=null;$("preview").srcObject=null;const audio=$("remoteAudio");if(audio)audio.srcObject=null;
  $("startBtn").disabled=false;$("stopBtn").disabled=true;$("remoteFlipBtn").disabled=true;$("micBtn").disabled=true;$("parentMicBtn").disabled=true;$("torchBtn").hidden=true;
  $("incoming").value="";$("outgoing").value="";updateState();status("Устройство остановлено.");
 }
 document.querySelectorAll("[data-role]").forEach(b=>b.addEventListener("click",()=>{stop();setRole(b.dataset.role)}));
 $("themeBtn").onclick=()=>{const dark=document.body.classList.toggle("dark");if(nightWasDark!==null)nightWasDark=dark;$("themeIcon").innerHTML=dark?'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>':'<path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.5 8.5 0 1 0 20.2 15.1Z"/><path d="m17.5 3 .7 2.1 2.1.7-2.1.7-.7 2.1-.7-2.1-2.1-.7 2.1-.7.7-2.1Z"/>'};
-$("startBtn").onclick=prepare;$("stopBtn").onclick=stop;$("createCodeBtn").onclick=createPairCode;$("connectCodeBtn").onclick=connectWithCode;
+$("startBtn").onclick=prepare;$("stopBtn").onclick=stop;$("createCodeBtn").onclick=createPairCode;$("connectCodeBtn").onclick=connectWithCode;$("transportDirectBtn").onclick=()=>setTransportMode("direct");$("transportCloudflareBtn").onclick=()=>setTransportMode("cloudflare");
 $("qrPrevBtn").onclick=()=>{stopQrRotation();if(qrIndex>0){qrIndex--;drawQR()}};$("qrNextBtn").onclick=()=>{stopQrRotation();if(qrIndex<qrParts.length-1){qrIndex++;drawQR()}};
 $("cancelScanBtn").onclick=closeScanner;$("flipBtn").onclick=switchCamera;$("qualitySelect").onchange=e=>setQuality(e.target.value);
 $("parentMicBtn").onclick=toggleParentMic;
@@ -501,5 +567,5 @@ $("fullscreenBtn").onclick=async()=>{try{
  }
  }catch(e){status("Не удалось открыть полноэкранный режим: "+e.message)}
 };
-setRole(role);updateState();initNightVision();
+setRole(role);setTransportMode(transportMode);updateState();initNightVision();
 })();
