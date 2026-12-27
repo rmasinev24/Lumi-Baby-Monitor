@@ -8,10 +8,10 @@ const worker = fs.readFileSync(path.join(root, "cloudflare-worker/worker.js"), "
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 
 test("preview retains the 1.0.19 camera/media feature baseline", () => {
-  assert.ok(html.includes("baby monitor · 1.0.35"));
-  assert.ok(html.includes("VERSION 1.0.35"));
-  assert.ok(html.includes("./local-app.js?v=1.0.35"));
-  assert.ok(html.includes("./styles.css?v=1.0.35"));
+  assert.ok(html.includes("baby monitor · 1.0.36"));
+  assert.ok(html.includes("VERSION 1.0.36"));
+  assert.ok(html.includes("./local-app.js?v=1.0.36"));
+  assert.ok(html.includes("./styles.css?v=1.0.36"));
   for (const id of ["flipBtn", "cameraNightMode", "cameraNightBtn", "parentNightMode", "parentNightBtn", "remoteFlipBtn", "remoteQuality", "cameraMicBtn", "micBtn", "parentMicBtn"]) {
     assert.ok(html.includes('id="' + id + '"'), "missing control: " + id);
   }
@@ -73,7 +73,7 @@ test("Cloudflare pairing is not marked complete by the local SFU connection alon
 });
 
 
-test("1.0.35 presents role, transport, start/stop and pairing in one setup card", () => {
+test("1.0.36 presents role, transport, start/stop and pairing in one setup card", () => {
   const setupStart = html.indexOf('id="setupCard"');
   const videoStart = html.indexOf('id="videoTitle"');
   assert.ok(setupStart > 0 && setupStart < videoStart, "setup card must precede the video panel");
@@ -85,7 +85,7 @@ test("1.0.35 presents role, transport, start/stop and pairing in one setup card"
 });
 
 
-test("1.0.35 uses square role icons and child camera naming", () => {
+test("1.0.36 uses square role icons and child camera naming", () => {
   assert.match(html, /class="role-icon"/);
   assert.match(html, /data-role="camera"[\s\S]*?Детская камера/);
   assert.match(html, /id="videoTitle">Видео с детской камеры/);
@@ -94,7 +94,7 @@ test("1.0.35 uses square role icons and child camera naming", () => {
 });
 
 
-test("1.0.35 adds remote screen dim control for direct and Cloudflare modes", () => {
+test("1.0.36 adds remote screen dim control for direct and Cloudflare modes", () => {
   assert.ok(html.includes('id="cameraScreenDimBtn"'));
   assert.ok(html.includes('id="cameraScreenDimLabel"'));
   const cameraStart = html.indexOf('id="cameraControls"');
@@ -108,8 +108,14 @@ test("1.0.35 adds remote screen dim control for direct and Cloudflare modes", ()
 });
 
 
-test("1.0.35 keeps the flashlight tile in the second row beside screen dim", () => {
+test("1.0.36 keeps the flashlight tile in the second row beside screen dim", () => {
   assert.match(html, /id="torchBtn"[^>]*type="button" hidden/);
   assert.match(app, /button\.hidden=role!=="camera";button\.disabled=!available/);
   assert.match(css, /#cameraControls #torchBtn\{grid-column:auto;width:auto;justify-self:stretch/);
+});
+
+
+test("1.0.36 flashlight tile matches the full width of its grid column", () => {
+  assert.match(css, /#cameraControls #torchBtn\{grid-column:auto;width:100%;min-width:0;justify-self:stretch/);
+  assert.match(css, /#cameraControls #torchBtn\{width:100%;min-width:0\}/);
 });
