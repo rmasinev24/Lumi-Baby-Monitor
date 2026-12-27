@@ -1,79 +1,83 @@
-# Lumi Baby Monitor — Preview 1.0.33
+# Lumi Baby Monitor
 
-Preview is based on the 1.0.19 media and controls baseline. The primary repository and its `main` branch remain untouched.
+**Version / Версия: 1.0.34**
 
-## Pairing
+Lumi Baby turns two compatible devices into a family baby monitor: one device works as the **Child Camera**, while another acts as the **Parent Monitor**.
 
-- Camera device creates an 8-character code valid for 5 minutes.
-- Parent enters the code to pair.
-- Metered Realtime `SignallingClient` exchanges SDP and ICE only.
-- Audio/video and controls use a direct WebRTC peer connection with `iceServers: []`; no TURN relay is configured.
+Lumi Baby превращает два совместимых устройства в семейную видеоняню: одно устройство работает как **детская камера**, второе — как **родительский монитор**.
 
-## Stability fixes in 1.0.33
+- **Live app / Приложение:** https://rmasinev24.github.io/Lumi-Baby-Monitor/
+- **Source code / Исходный код:** https://github.com/rmasinev24/Lumi-Baby-Monitor
 
-- Camera controls now use equal-height vertical tiles with centered icons, titles and descriptions; the flashlight tile is centered beneath the first row.
+---
 
-- iOS inline preview video is kept in normal layout flow instead of being absolutely positioned, while the night-vision canvas and toolbar remain overlays.
-- Night Vision now starts disabled; automatic brightness processing only runs after the user explicitly selects Auto.
+## Возможности / Features
 
-- Inline preview now follows the actual camera stream aspect ratio instead of forcing portrait feeds into a landscape box.
-- PiP can be requested for either local child-camera preview or the remote parent-monitor stream, using WebKit presentation mode on iOS Safari where available.
+### 1. Роли устройств / Device roles
+- **Детская камера / Child Camera** — запускает камеру и микрофон устройства рядом с ребёнком.
+- **Родительский монитор / Parent Monitor** — показывает видео, воспроизводит звук и предоставляет удалённое управление камерой.
 
-- Fixed a temporal-dead-zone error in `waitForVideoDimensions`: the timeout can no longer invoke `finish` before it is initialized.
+### 2. Подключение / Connection
+- **Напрямую / Direct WebRTC:** рекомендуемый способ, когда оба устройства находятся в одной сети Wi‑Fi. Metered Realtime используется для обмена сигналами, необходимыми для установки соединения (SDP/ICE); видео и звук передаются напрямую между устройствами.
+- **Через интернет / Cloudflare SFU:** альтернативный способ, если прямое соединение не подходит. Медиа передаются через Cloudflare Realtime SFU.
+- Временный код сопряжения состоит из 8 символов, действует 5 минут и становится недействительным после успешного подключения.
+- Создание и сканирование QR-кода для сопряжения.
 
-- Rebuilt the HTML from the clean 1.0.19 baseline to remove duplicate/placeholder pairing markup.
-- Restored the Metered Realtime SDK script before the app script.
-- Stabilized inline video sizing on iOS Safari and after fullscreen transitions.
-- Reworked camera control layout to prevent overflow on narrow screens.
-- Kept the flashlight control visible when a live camera track exists; actual support is tested when toggled because some Safari versions omit the torch capability from `getCapabilities()`.
+### 3. Видео и звук / Video and audio
+- Трансляция видео с детской камеры и звука с её микрофона.
+- Двусторонняя аудиосвязь: родитель может включить свой микрофон.
+- Выбор качества видео: 480p, 720p или 1080p.
+- Переключение между передней и задней камерами.
+- Picture-in-Picture (PiP) и полноэкранный режим.
+- Night Vision: выключен, ручной и автоматический режимы улучшения видимости в темноте.
+- Управление фонариком камеры на устройствах, которые поддерживают эту функцию.
 
-## Validation
+### 4. Удалённое управление / Remote controls
+- Переключение камеры с родительского устройства.
+- Включение и выключение микрофона детской камеры.
+- Изменение качества видео с родительского монитора.
+- **Удалённое затемнение экрана детской камеры:** родитель может погасить экран устройства рядом с ребёнком; касание затемнённого экрана на самой камере возвращает изображение.
+- В режиме прямого соединения команды управления передаются по WebRTC DataChannel. В режиме Cloudflare команды затемнения доставляются через защищённый по коду сопряжения канал Worker.
+
+### 5. Интерфейс и дополнительные функции / UI and additional features
+- Отдельный выбор роли и способа подключения.
+- Светлая и тёмная темы.
+- Установка как Progressive Web App (PWA) на поддерживаемых устройствах.
+- Панель состояния камеры, микрофона и подключения.
+- Адаптивный интерфейс для телефонов, планшетов и компьютеров.
+- Локальное затемнение экрана детской камеры с возможностью быстро вернуть изображение касанием.
+
+---
+
+## Поддерживаемые платформы / Supported platforms
+
+Lumi Baby is a browser-based Progressive Web App designed for modern browsers on iOS, Android, and desktop operating systems. Actual availability of PiP, background operation, camera switching, and torch control depends on the browser, operating system, permissions, and device hardware.
+
+Lumi Baby — веб-приложение формата PWA для современных браузеров iOS, Android и настольных систем. Возможности PiP, работы в фоне, переключения камер и фонарика зависят от браузера, операционной системы, разрешений и оборудования.
+
+## Архитектура / Architecture
+
+- **Direct mode:** WebRTC peer-to-peer media. Metered Realtime provides signaling for SDP/ICE exchange; it is not the media relay.
+- **Cloudflare mode:** Cloudflare Worker and Durable Objects manage temporary pairing rooms and remote screen-dimming commands; Cloudflare Realtime SFU relays audio/video.
+- The production Worker is deployed separately from the static PWA. Its deployment configuration is in `wrangler.toml` and `.github/workflows/deploy-sfu-worker.yml`.
+- Credentials are stored in GitHub Actions secrets/variables and Cloudflare Worker secrets. Never commit secret values or paste them into issues or chat.
+
+## Local development and checks
+
+Requirements: Node.js 20+ for the PWA checks; Node.js 22 is used by the Worker deployment workflow.
 
 ```bash
 node --test tests/*.test.js
 node --check local-app.js
 node --check backend/server.js
+node --check cloudflare-worker/worker.js
 node --check sw.js
 ```
 
-Preview: https://rmasinev24.github.io/Lumi-Baby-Monitor-preview/
+The PWA is published through GitHub Pages. The Cloudflare Worker is deployed by GitHub Actions when its source or Wrangler configuration changes.
 
+## Важное замечание / Important notice
 
-## Cloudflare Realtime SFU preview backend
+Lumi Baby is an additional monitoring aid, not a replacement for adult supervision or a certified medical or safety device. Always keep the child under appropriate adult supervision and verify the connection before relying on the monitor.
 
-A dedicated Worker backend is deployed separately from the GitHub Pages app:
-
-- Worker: https://lumi-baby-sfu.rmasinev24.workers.dev
-- Health endpoint: https://lumi-baby-sfu.rmasinev24.workers.dev/health
-- SFU App ID and App Secret are stored as Worker secrets by GitHub Actions; they are never shipped to browser assets.
-- Pairing-room state is isolated per temporary 8-character pairing code in a Durable Object.
-- Metered remains the pairing/signaling service. The browser-side SFU fallback is a separate integration step and is not enabled yet.
-
-Required GitHub Actions configuration:
-- Secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_SFU_APP_SECRET
-- Variable: CLOUDFLARE_SFU_APP_ID
-
-
-## Cloudflare pairing state fix in 1.0.33
-
-A successful local connection to the Cloudflare SFU no longer hides the pairing code or marks the devices as paired. The code remains visible until remote media from the second device is received; then pairing is completed and the code is invalidated. The five-minute expiry remains active while waiting for the second device.
-
-
-## Preview 1.0.33 — unified setup panel
-
-The role selector, transport choice, device start/stop controls, and pairing code input/generation are grouped into one setup panel above the video preview. Video preview and role-specific camera/monitor controls remain in their existing panel. This is a layout-only reorganization; existing element IDs and event handlers are retained.
-
-
-## Preview 1.0.33 — compact setup
-
-The setup panel is more compact and uses plain-language labels for connection choices, with higher-contrast text and simplified start/stop and pairing controls.
-
-
-## Preview 1.0.33 — final setup polish
-
-Removed the decorative top stripe, made the connection icon square, simplified connection guidance for everyday users, and centered the stop icon.
-
-
-## Preview 1.0.33 — role labels and controls
-
-Renamed the camera role to “Детская камера”, updated its video heading to “Видео с детской камеры”, gave role buttons square icon tiles matching the connection-method icons, and fixed the stop button icon alignment with fixed-size flex centering.
+Lumi Baby — дополнительное средство наблюдения, а не замена присмотру взрослого или сертифицированному медицинскому/защитному устройству. Всегда обеспечивайте надлежащий присмотр за ребёнком и проверяйте соединение перед использованием.
