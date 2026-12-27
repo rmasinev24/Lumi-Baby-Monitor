@@ -31,9 +31,33 @@ function setNightVision(active){
   if(button){button.textContent=nightVisionActive?"Вкл.":"Выкл.";button.setAttribute("aria-pressed",String(nightVisionActive))}
   if(select&&select.value!==nightVisionMode)select.value=nightVisionMode;
  }
+ syncNightVisionSender().catch(error=>{
+  status("Не удалось передать Night Vision в видеопоток: "+error.message);
+  if(nightVisionActive){nightVisionActive=false;stopNightVisionProcessing();if(nvCanvas)nvCanvas.hidden=true;}
+ });
 }
 // Real-time software night vision: adaptive gamma + CLAHE on luminance.
-let nightVisionRaf=null,nightVisionLastFrame=0,nightVisionMaps=null;
+let nightVisionRaf=null,nightVisionLastFrame=0,nightVisionMaps=null,nightVisionCaptureStream=null;
+function getNightVisionTrack(){
+ const canvas=$("nightVisionCanvas");
+ if(!canvas?.captureStream)throw new Error("Этот браузер не поддерживает передачу обработанного видео.");
+ if(!nightVisionCaptureStream)nightVisionCaptureStream=canvas.captureStream(10);
+ const track=nightVisionCaptureStream.getVideoTracks()[0];
+ if(!track)throw new Error("Не удалось создать обработанный видеопоток.");
+ return track;
+}
+async function syncNightVisionSender(){
+ if(role!=="camera"||!stream)return;
+ const rawTrack=stream.getVideoTracks()[0];
+ if(!rawTrack)return;
+ const outputTrack=nightVisionActive?getNightVisionTrack():rawTrack;
+ const sender=pc?.getSenders().find(item=>item.track?.kind==="video");
+ if(sender&&sender.track!==outputTrack)await sender.replaceTrack(outputTrack);
+ if(!nightVisionActive)stopNightVisionCapture();
+}
+function stopNightVisionCapture(){
+ if(nightVisionCaptureStream){nightVisionCaptureStream.getTracks().forEach(track=>track.stop());nightVisionCaptureStream=null;}
+}
 function stopNightVisionProcessing(){
  if(nightVisionRaf!==null)cancelAnimationFrame(nightVisionRaf);
  nightVisionRaf=null;nightVisionLastFrame=0;
@@ -59,7 +83,7 @@ function processNightVisionFrame(){
  const now=performance.now();
  if(now-nightVisionLastFrame>=100&&video.readyState>=2&&video.videoWidth&&video.videoHeight){
   nightVisionLastFrame=now;
-  const scale=Math.min(1,400/video.videoWidth),w=Math.max(2,Math.round(video.videoWidth*scale)),h=Math.max(2,Math.round(video.videoHeight*scale));
+  const scale=Math.min(1,640/video.videoWidth),w=Math.max(2,Math.round(video.videoWidth*scale)),h=Math.max(2,Math.round(video.videoHeight*scale));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
   const ctx=canvas.getContext("2d",{willReadFrequently:true});
   try{
@@ -200,7 +224,7 @@ async function prepare(){
  try{
   manualStop=false;
   if(!navigator.mediaDevices?.getUserMedia)throw new Error("Браузер не поддерживает доступ к камере/микрофону. Откройте страницу по HTTPS.");
-  pc?.close();remoteStream=null;cloudflareSessionId=null;cloudflarePaired=false;$("preview").srcObject=null;if(stream)stream.getTracks().forEach(t=>t.stop());if(transportMode==="direct")setupPeer();
+  pc?.close();remoteStream=null;cloudflareSessionId=null;cloudflarePaired=false;stopNightVisionCapture();$("preview").srcObject=null;if(stream)stream.getTracks().forEach(t=>t.stop());if(transportMode==="direct")setupPeer();
   const constraints=role==="camera"?{video:{facingMode:{ideal:cameraFacing},width:{ideal:1920},height:{ideal:1080}},audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}:{audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}};
   setNightVision(false);
   stream=await navigator.mediaDevices.getUserMedia(constraints);
@@ -255,8 +279,10 @@ async function setupCloudflareMedia(){
  peer.ontrack=event=>{attachRemote(event.streams[0]||event.track);if(event.track){event.track.onunmute=()=>attachRemote(event.streams[0]||event.track);event.track.onended=updateState}if(!cloudflarePaired){cloudflarePaired=true;pairingCompleted();if(role==="parent")$("remoteScreenDimBtn").disabled=false;$("transportStatus").textContent="Через интернет · подключено";status("Второе устройство подключено через Cloudflare.")}};
  peer.onconnectionstatechange=()=>{updateState();if(peer.connectionState==="connected"){ $("transportStatus").textContent="Через интернет · ожидание второго устройства";status("Соединение с Cloudflare установлено. Ожидаем второе устройство…")}else if(peer.connectionState==="failed"||peer.connectionState==="disconnected")status("Соединение Cloudflare: "+peer.connectionState)};
  const senders=[];
- for(const track of stream.getTracks()){
-  const sender=peer.addTrack(track,stream);senders.push({sender,track});
+ const outgoingTracks=stream.getTracks().map(track=>track.kind==="video"&&nightVisionActive?getNightVisionTrack():track);
+ const outgoingStream=new MediaStream(outgoingTracks);
+ for(const track of outgoingTracks){
+  const sender=peer.addTrack(track,outgoingStream);senders.push({sender,track});
  }
  const offer=await peer.createOffer();await peer.setLocalDescription(offer);await waitIce();
  const tracks=senders.map(({sender,track})=>{
@@ -419,9 +445,9 @@ async function switchCamera(){
  const next=cameraFacing==="environment"?"user":"environment",video=$("preview");
  try{
   const fresh=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:next},width:{ideal:1280},height:{ideal:720}},audio:false});
-  const track=fresh.getVideoTracks()[0],old=stream.getVideoTracks()[0],sender=pc?.getSenders().find(s=>s.track===old);
+  const track=fresh.getVideoTracks()[0],old=stream.getVideoTracks()[0],sender=pc?.getSenders().find(s=>s.track?.kind==="video");
   if(!track)throw new Error("Новая камера не вернула видеопоток.");
-  track.enabled=true;if(sender)await sender.replaceTrack(track);
+  track.enabled=true;if(sender&&!nightVisionActive)await sender.replaceTrack(track);
   video.pause();video.srcObject=null;stream.removeTrack(old);old.stop();stream.addTrack(track);cameraFacing=next;
   video.classList.remove("portrait","landscape");const frame=video.closest(".local-video-frame");if(frame){frame.classList.remove("portrait","landscape");frame.style.aspectRatio="16 / 9";frame.style.height="auto"}
   const canvas=$("nightVisionCanvas");if(canvas){canvas.width=0;canvas.height=0}
@@ -458,7 +484,7 @@ function stop(){
  manualStop=true;stopQrRotation();setScreenDim(false);closeScanner();$("qrPanel").hidden=true;
  nightVisionManual=false;setNightVision(false);
  pc?.close();pc=null;controlChannel=null;clearPairExpiry();if(transportMode==="cloudflare"&&pairCode){cloudflareRequest("/api/room/leave",{role}).catch(()=>{});}cloudflareSessionId=null;cloudflareRoomCreated=false;pairCode=null;offerSent=false;pendingRemoteCandidates=[];closeSignalling();$("pairCodeCard").hidden=true;$("pairCodeInput").value="";$("pairCodeDisplay").textContent="--------";
- if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;remoteStream=null;$("preview").srcObject=null;const audio=$("remoteAudio");if(audio)audio.srcObject=null;
+ if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;stopNightVisionCapture();remoteStream=null;$("preview").srcObject=null;const audio=$("remoteAudio");if(audio)audio.srcObject=null;
  $("startBtn").disabled=false;$("stopBtn").disabled=true;$("remoteFlipBtn").disabled=true;$("micBtn").disabled=true;$("parentMicBtn").disabled=true;$("torchBtn").hidden=true;
  $("incoming").value="";$("outgoing").value="";updateState();status("Устройство остановлено.");
 }
