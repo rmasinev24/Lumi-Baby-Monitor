@@ -112,7 +112,7 @@ test("1.0.37 adds remote screen dim control for direct and Cloudflare modes", ()
 test("1.0.37 keeps the flashlight tile in the second row beside screen dim", () => {
   assert.match(html, /id="torchBtn"[^>]*type="button" hidden/);
   assert.match(app, /button\.hidden=role!=="camera";button\.disabled=!available/);
-  assert.match(css, /#cameraControls #torchBtn\{grid-column:auto;width:auto;justify-self:stretch/);
+  assert.match(css, /#cameraControls #torchBtn\{grid-column:auto;width:100%;min-width:0;justify-self:stretch/);
 });
 
 
