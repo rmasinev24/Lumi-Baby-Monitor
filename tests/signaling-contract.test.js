@@ -101,7 +101,7 @@ test("1.0.34 adds remote screen dim control for direct and Cloudflare modes", ()
   const parentStart = html.indexOf('id="parentControls"');
   const cameraControls = html.slice(cameraStart, parentStart);
   assert.ok(cameraControls.indexOf('id="flipBtn"') < cameraControls.indexOf('id="cameraScreenDimBtn"'));
-  assert.ok(cameraControls.indexOf('id="cameraScreenDimBtn"') < cameraControls.indexOf('id="cameraMicBtn"'));
+  assert.ok(cameraControls.indexOf('id="cameraMicBtn"') < cameraControls.indexOf('id="cameraScreenDimBtn"'));
   assert.ok(!html.includes('id="remoteScreenDimBtn"'));
   assert.ok(app.includes('$("cameraScreenDimBtn").onclick=()=>setScreenDim(!screenDimmed)'));
   assert.ok(app.includes('$("cameraScreenDimLabel").textContent=label'));
