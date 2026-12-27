@@ -6,6 +6,7 @@ const root = path.resolve(__dirname, "..");
 const app = fs.readFileSync(path.join(root, "local-app.js"), "utf8");
 const worker = fs.readFileSync(path.join(root, "cloudflare-worker/worker.js"), "utf8");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+const css = fs.readFileSync(path.join(root, "styles.css"), "utf8");
 
 test("preview retains the 1.0.19 camera/media feature baseline", () => {
   assert.ok(html.includes("baby monitor · 1.0.37"));
