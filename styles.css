@@ -143,8 +143,8 @@ body.dark .night-vision-btn[aria-pressed="true"]{background:linear-gradient(135d
 #cameraControls .control-tile-copy{width:100%;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
 #cameraControls .control-tile-copy b{width:100%;font-size:12px;line-height:1.35;text-align:center;overflow-wrap:anywhere;white-space:normal}
 #cameraControls .control-tile-copy small{width:100%;margin:0;font-size:10px;line-height:1.35;text-align:center;white-space:normal}
-#cameraControls #torchBtn{grid-column:auto;width:auto;justify-self:stretch;justify-content:flex-start}
-@media(max-width:420px){#cameraControls .control-tile{min-height:128px;padding:12px 8px;gap:8px}#cameraControls .control-tile-icon{width:42px;height:42px}#cameraControls .control-tile-copy b{font-size:11px}#cameraControls .control-tile-copy small{font-size:9px}#cameraControls #torchBtn{width:calc(50% - 4px)}}
+#cameraControls #torchBtn{grid-column:auto;width:100%;min-width:0;justify-self:stretch;justify-content:center;box-sizing:border-box}
+@media(max-width:420px){#cameraControls .control-tile{min-height:128px;padding:12px 8px;gap:8px}#cameraControls .control-tile-icon{width:42px;height:42px}#cameraControls .control-tile-copy b{font-size:11px}#cameraControls .control-tile-copy small{font-size:9px}#cameraControls #torchBtn{width:100%;min-width:0}}
 
 /* Remote internet route card */
 .remote-connect-card{margin-top:14px!important;padding:17px!important}
@@ -204,7 +204,7 @@ body.dark .setup-transport-section .remote-connect-icon{background:#49405f;color
 @media(max-width:420px){.setup-stop-btn{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important}.setup-role-section .role-icon{width:29px;height:29px;min-width:29px;border-radius:9px}}
 body.dark .setup-role-section .role-icon{background:#49405f;color:#d4c6ff}body.dark .setup-role-section .role-tab.active .role-icon{background:#594a78;color:#e5dcff}
 
-/* 1.0.35 — parent remote screen dim control */
+/* 1.0.36 — parent remote screen dim control */
 #parentControls .remote-screen-dim-tile{min-height:66px;display:flex;align-items:center;gap:10px;padding:11px;border:1px solid rgba(142,122,203,.13);border-radius:15px;background:rgba(255,255,255,.76);color:var(--ink);text-align:left}
 #parentControls .remote-screen-dim-tile .control-tile-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:12px;background:linear-gradient(145deg,#eee9fa,#e6def7);color:#806db9}
 #parentControls .remote-screen-dim-tile .control-icon{width:20px;height:20px}
