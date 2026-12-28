@@ -73,7 +73,9 @@ class NativeWebRtc(
                 handleRemoteTrack(receiver.track())
             }
         })
-        peer?.addTrack(audioTrack, listOf("lumi-tv-parent"))
+        // Do not create the local audio transceiver before receiving the camera offer.
+        // The camera offer orders its m-lines as video first, then audio. Creating an
+        // audio transceiver here would occupy MID 0 and can misalign Unified Plan m-lines.
     }
 
     private fun handleRemoteTrack(track: MediaStreamTrack?) {
@@ -92,6 +94,10 @@ class NativeWebRtc(
         p.setRemoteDescription(object : SdpObserver {
             override fun onSetSuccess() {
                 drainCandidates()
+                // The remote offer has now established its video/audio transceivers in
+                // the camera's MID order. Add the parent's microphone only afterwards,
+                // so it cannot take the camera's video MID.
+                p.addTrack(audioTrack, listOf("lumi-tv-parent"))
                 p.createAnswer(object : SdpObserver {
                     override fun onCreateSuccess(desc: SessionDescription) {
                         p.setLocalDescription(object : SdpObserver {
