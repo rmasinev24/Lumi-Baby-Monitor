@@ -79,131 +79,159 @@ class MainActivity : Activity() {
     }
 
     private fun buildInterface() {
+        val bg = Color.rgb(8, 12, 22)
+        val panel = Color.rgb(20, 29, 47)
+        val soft = Color.rgb(28, 41, 64)
+        val muted = Color.rgb(157, 174, 202)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(36, 24, 36, 24)
-            setBackgroundColor(Color.rgb(13, 13, 19))
+            setPadding(34, 22, 34, 22)
+            setBackgroundColor(bg)
+            clipToPadding = false
         }
-        header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val brandTitle = TextView(this).apply {
-            text = "Lumi Baby"
-            textSize = 25f
-            setTextColor(Color.WHITE)
-            letterSpacing = .16f
+        header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(8, 0, 8, 12)
         }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(TextView(this).apply {
+            text = "Lumi Baby"; textSize = 29f; setTextColor(Color.WHITE)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        brand.addView(TextView(this).apply {
+            text = "РОДИТЕЛЬСКИЙ МОНИТОР"; textSize = 11f; letterSpacing = .18f
+            setTextColor(muted)
+        })
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(TextView(this).apply {
+            text = "● LIVE"; textSize = 13f; setTextColor(Color.rgb(85, 226, 151))
+            gravity = Gravity.CENTER; setPadding(18, 9, 18, 9)
+            background = roundedBackground(Color.rgb(17, 55, 48), Color.rgb(28, 102, 79))
+        }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = 14 })
         status = TextView(this).apply {
-            text = "РОДИТЕЛЬСКИЙ МОНИТОР  ·  ОЖИДАНИЕ"
-            textSize = 15f
-            setTextColor(Color.rgb(177, 174, 193))
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            text = "Ожидание камеры"; textSize = 14f; setTextColor(muted)
+            gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(brandTitle, LinearLayout.LayoutParams(0, 58, 1f))
-        header.addView(status, LinearLayout.LayoutParams(0, 58, 2f))
-        root.addView(header)
+        header.addView(status)
+        root.addView(header, LinearLayout.LayoutParams(-1, 68))
 
-        val content = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         video = SurfaceViewRenderer(this).apply {
-            setBackgroundColor(Color.BLACK)
-            setEnableHardwareScaler(true)
-            setMirror(false)
-            // Keep the video surface above the black placeholder/container layer on TV.
-            setZOrderMediaOverlay(true)
+            setBackgroundColor(Color.BLACK); setEnableHardwareScaler(true)
+            setMirror(false); setZOrderMediaOverlay(true)
         }
         videoBox = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
+            background = roundedBackground(Color.rgb(3, 6, 12), Color.rgb(53, 72, 101))
+            clipToOutline = true
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateTextureVideoLayout() }
         }
         videoBox.addView(video, FrameLayout.LayoutParams(-1, -1))
-        content.addView(videoBox, LinearLayout.LayoutParams(0, -1, 3f).apply {
-            height = -1
-            weight = 3f
+        val placeholder = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(24, 24, 24, 24); isClickable = false
+        }
+        placeholder.addView(TextView(this).apply {
+            text = "◉"; textSize = 48f; setTextColor(Color.rgb(119, 153, 206)); gravity = Gravity.CENTER
         })
+        placeholder.addView(TextView(this).apply {
+            text = "Видео с детской камеры"; textSize = 23f
+            setTextColor(Color.rgb(222, 231, 247)); gravity = Gravity.CENTER
+            setPadding(0, 8, 0, 4)
+        })
+        placeholder.addView(TextView(this).apply {
+            text = "Ожидаем видеопоток  ·  16:9"; textSize = 14f
+            setTextColor(muted); gravity = Gravity.CENTER
+        })
+        videoBox.addView(placeholder, FrameLayout.LayoutParams(-1, -1))
+        body.addView(videoBox, LinearLayout.LayoutParams(0, -1, 2.25f).apply { rightMargin = 18 })
+
         controls = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(26, 12, 0, 12)
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.TOP
+            setPadding(22, 18, 22, 18)
+            background = roundedBackground(panel, Color.rgb(48, 65, 91))
         }
-        val instructionHint = TextView(this).apply {
-            text = "Подключение к детской камере"
-            textSize = 15f
-            setTextColor(Color.LTGRAY)
-        }
+        controls.addView(TextView(this).apply {
+            text = "Подключение"; textSize = 21f; setTextColor(Color.WHITE)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        controls.addView(TextView(this).apply {
+            text = "Введите код с детского устройства"; textSize = 13f
+            setTextColor(muted); setPadding(0, 4, 0, 12)
+        })
         codeInput = EditText(this).apply {
-            hint = "Код сопряжения"
-            setSingleLine(true)
-            textSize = 22f
-            letterSpacing = .12f
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.rgb(150, 160, 185))
-            setPadding(18, 8, 18, 8)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            background = roundedBackground(Color.rgb(24, 34, 58), Color.rgb(70, 190, 235), 2)
+            hint = "КОД СОПРЯЖЕНИЯ"; setSingleLine(true); textSize = 18f
+            letterSpacing = .12f; setTextColor(Color.WHITE); setHintTextColor(Color.rgb(117, 135, 164))
+            setPadding(16, 8, 16, 8); isFocusable = true; isFocusableInTouchMode = true
+            background = roundedBackground(soft, Color.rgb(65, 91, 128))
             filters = arrayOf(android.text.InputFilter.AllCaps(), android.text.InputFilter.LengthFilter(8))
         }
+        controls.addView(codeInput, LinearLayout.LayoutParams(-1, 54))
         connectButton = makeButton("Подключить камеру") { connect() }
-        micButton = makeButton("Говорить · выкл.") {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        controls.addView(connectButton, LinearLayout.LayoutParams(-1, 56).apply { topMargin = 10 })
+        controls.addView(View(this).apply { setBackgroundColor(Color.rgb(54, 69, 92)) },
+            LinearLayout.LayoutParams(-1, 1).apply { topMargin = 18; bottomMargin = 14 })
+        controls.addView(TextView(this).apply {
+            text = "Управление"; textSize = 19f; setTextColor(Color.WHITE)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+
+        micButton = makeButton("Включить микрофон") {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 71)
-            } else {
-                setParentMicEnabled(!micOn)
-            }
+            else setParentMicEnabled(!micOn)
         }.apply { isEnabled = false }
-        flipButton = makeButton("Сменить камеру") { rtc?.sendControl("flip", true) }.apply { isEnabled = false }
-        qualityButton = makeButton("Качество · 1080p") {
+        flipButton = makeButton("Переключить камеру") { rtc?.sendControl("flip", true) }.apply { isEnabled = false }
+        qualityButton = makeButton("Качество  ·  1080p") {
             qualityIndex = (qualityIndex + 1) % qualityModes.size
             val mode = qualityModes[qualityIndex]
-            qualityButton.text = "Качество · " + qualityLabels[qualityIndex].lowercase()
-            rtc?.sendControl("quality", mode)
-            showStatus("Запрошено качество " + qualityLabels[qualityIndex] + " на детской камере…")
+            qualityButton.text = "Качество  ·  " + qualityLabels[qualityIndex].lowercase()
+            rtc?.sendControl("quality", mode); showStatus("Запрошено качество " + qualityLabels[qualityIndex])
         }.apply { isEnabled = false }
-        controls.addView(instructionHint)
-        controls.addView(codeInput, LinearLayout.LayoutParams(-1, 58).apply { topMargin = 10 })
-        controls.addView(connectButton)
-        controls.addView(micButton)
-        controls.addView(flipButton)
-        controls.addView(qualityButton)
-        val pipButton = makeButton("Картинка в картинке  ↗") { enterLumiPip() }
-        controls.addView(pipButton)
-        val diagnosticsButton = makeButton("Техническая информация") { toggleDiagnostics() }
-        controls.addView(diagnosticsButton)
-        content.addView(controls, LinearLayout.LayoutParams(0, -1, 2f))
-        root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 18; bottomMargin = 12 })
+        listOf(micButton, flipButton, qualityButton).forEach {
+            controls.addView(it, LinearLayout.LayoutParams(-1, 54).apply { bottomMargin = 8 })
+        }
+        if (supportsTvPip()) {
+            controls.addView(makeButton("Режим PiP  ↗") { enterLumiPip() },
+                LinearLayout.LayoutParams(-1, 54).apply { topMargin = 4 })
+        } else {
+            controls.addView(TextView(this).apply {
+                text = "PiP не поддерживается системой этого ТВ"; textSize = 12f
+                setTextColor(muted); setPadding(4, 8, 4, 4)
+            })
+        }
+        controls.addView(makeButton("Техническая информация") { toggleDiagnostics() },
+            LinearLayout.LayoutParams(-1, 46).apply { topMargin = 10 })
+        body.addView(controls, LinearLayout.LayoutParams(0, -1, 1f))
+        root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+
         diagnosticsText = TextView(this).apply {
-            textSize = 13f
-            typeface = android.graphics.Typeface.MONOSPACE
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.argb(225, 8, 12, 20))
-            setPadding(16, 12, 16, 12)
-            visibility = View.GONE
+            textSize = 12f; typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(Color.WHITE); setBackgroundColor(Color.argb(235, 5, 9, 16))
+            setPadding(18, 14, 18, 14); visibility = View.GONE
         }
         videoBox.addView(diagnosticsText, FrameLayout.LayoutParams(-1, -1))
         diagnosticsText.bringToFront()
-
         footer = TextView(this).apply {
-            text = "Видео и звук передаются напрямую между устройствами"
-            textSize = 13f
-            setTextColor(Color.rgb(145, 158, 184))
-            gravity = Gravity.CENTER
+            text = "Прямое соединение  ·  Видео и звук передаются между устройствами"
+            textSize = 11f; letterSpacing = .04f; setTextColor(Color.rgb(113, 132, 160))
+            gravity = Gravity.CENTER; setPadding(0, 12, 0, 0)
         }
         root.addView(footer)
         setContentView(root)
         video.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
-                surfaceState = "создана"
-                surfaceSize = "${holder.surfaceFrame.width()}×${holder.surfaceFrame.height()}"
+                surfaceState = "создана"; surfaceSize = "${holder.surfaceFrame.width()}×${holder.surfaceFrame.height()}"
                 addDiagnostic("Surface создана · $surfaceSize")
                 runOnUiThread { if (diagnosticsVisible) refreshDiagnostics() }
             }
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                surfaceState = "активна"
-                surfaceSize = "${width}×${height}"
+                surfaceState = "активна"; surfaceSize = "${width}×${height}"
                 addDiagnostic("Surface изменена · ${width}×${height}")
                 runOnUiThread { if (diagnosticsVisible) refreshDiagnostics() }
             }
             override fun surfaceDestroyed(holder: SurfaceHolder) {
-                surfaceState = "уничтожена"
-                addDiagnostic("Surface уничтожена")
+                surfaceState = "уничтожена"; addDiagnostic("Surface уничтожена")
                 runOnUiThread { if (diagnosticsVisible) refreshDiagnostics() }
             }
         })
@@ -211,7 +239,7 @@ class MainActivity : Activity() {
             override fun onFirstFrameRendered() {
                 rendererFirstFrameAt = SystemClock.elapsedRealtime()
                 addDiagnostic("RENDERER: первый кадр реально отрисован")
-                runOnUiThread { showStatus("Renderer отрисовал первый кадр") }
+                runOnUiThread { showStatus("Видео подключено") }
             }
             override fun onFrameResolutionChanged(videoWidth: Int, videoHeight: Int, rotation: Int) {
                 rendererResolution = "${videoWidth}×${videoHeight} · поворот ${rotation}°"
@@ -321,7 +349,7 @@ class MainActivity : Activity() {
     private fun setParentMicEnabled(enabled: Boolean) {
         micOn = enabled
         rtc?.setParentMic(enabled)
-        if (::micButton.isInitialized) micButton.text = if (enabled) "МИКРОФОН: ВКЛ" else "МИКРОФОН: ВЫКЛ"
+        if (::micButton.isInitialized) micButton.text = if (enabled) "Выключить микрофон" else "Включить микрофон"
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -437,23 +465,27 @@ class MainActivity : Activity() {
     }
 
 
+    private fun supportsTvPip(): Boolean =
+        Build.VERSION.SDK_INT >= 34 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
     private fun enterLumiPip() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            showStatus("PiP не поддерживается этой версией Android.")
-            return
-        }
-        if (remoteVideo == null) {
-            showStatus("Сначала подключите детскую камеру.")
-            return
-        }
+        if (!supportsTvPip()) { showStatus("Системный PiP не поддерживается этой версией Android TV."); return }
+        if (remoteVideo == null || textureView == null) { showStatus("Сначала подключите детскую камеру."); return }
         try {
-            val ratio = if (videoAspectRatio >= 1.0f && videoAspectRatio <= 2.39f) videoAspectRatio else 16f / 9f
+            val ratio = videoAspectRatio.coerceIn(1.0f, 2.39f)
+            val bounds = android.graphics.Rect()
+            textureView?.getGlobalVisibleRect(bounds)
             val params = PictureInPictureParams.Builder()
                 .setAspectRatio(Rational((ratio * 1000).toInt(), 1000))
+                .setSourceRectHint(bounds)
+                .setAutoEnterEnabled(false)
                 .build()
             setPictureInPictureParams(params)
-            enterPictureInPictureMode(params)
+            val entered = enterPictureInPictureMode(params)
+            addDiagnostic("PiP requested · accepted=$entered · API=${Build.VERSION.SDK_INT}")
+            if (!entered) showStatus("Система отклонила переход в PiP.")
         } catch (error: Exception) {
+            addDiagnostic("PiP error: ${error.javaClass.simpleName}: ${error.message}")
             showStatus("Не удалось открыть PiP: " + (error.message ?: "ошибка Android"))
         }
     }
@@ -465,7 +497,7 @@ class MainActivity : Activity() {
         footer.visibility = if (inPictureInPictureMode) View.GONE else View.VISIBLE
         if (inPictureInPictureMode) {
             videoBox.background = null
-            videoBox.layoutParams = LinearLayout.LayoutParams(-1, -1, 1f)
+            videoBox.layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
         } else {
             videoBox.background = roundedBackground(Color.BLACK, Color.rgb(83, 117, 166))
             videoBox.layoutParams = LinearLayout.LayoutParams(0, -1, 3f)
@@ -590,8 +622,8 @@ class MainActivity : Activity() {
         activeCode = null
         connected = false
         micOn = false
-        qualityIndex = 1
-        if (::qualityButton.isInitialized) qualityButton.text = "Качество · 1080p"
+        qualityIndex = 2
+        if (::qualityButton.isInitialized) qualityButton.text = "Качество  ·  1080p"
         if (::micButton.isInitialized) {
             micButton.text = "МИКРОФОН: ВЫКЛ"
             micButton.isEnabled = false
