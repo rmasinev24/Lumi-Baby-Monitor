@@ -47,7 +47,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(13, 13, 19))
         }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val title = TextView(this).apply {
+        val brandTitle = TextView(this).apply {
             text = "LUMI BABY"
             textSize = 25f
             setTextColor(Color.WHITE)
@@ -59,7 +59,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(177, 174, 193))
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
         }
-        header.addView(title, LinearLayout.LayoutParams(0, 58, 1f))
+        header.addView(brandTitle, LinearLayout.LayoutParams(0, 58, 1f))
         header.addView(status, LinearLayout.LayoutParams(0, 58, 2f))
         root.addView(header)
 
