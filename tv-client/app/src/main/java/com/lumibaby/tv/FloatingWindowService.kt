@@ -39,7 +39,13 @@ class FloatingWindowService : Service() {
             restoreToActivity()
             return START_NOT_STICKY
         }
-        if (overlay == null) showOverlay()
+        if (overlay == null) {
+            try {
+                showOverlay()
+            } catch (error: Exception) {
+                recoverFailedLaunch(error)
+            }
+        }
         return START_STICKY
     }
 
@@ -131,6 +137,30 @@ class FloatingWindowService : Service() {
         windowParams = params
         overlay = shell
         windowManager.addView(shell, params)
+        isFloating = true
+        launchPending = false
+        WebViewHolder.activity?.prepareFloatingView()
+        Toast.makeText(this, "Lumi Baby работает в плавающем окне", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun recoverFailedLaunch(error: Exception) {
+        val web = monitor ?: WebViewHolder.webView
+        try {
+            if (web != null) (web.parent as? android.view.ViewGroup)?.removeView(web)
+            overlay?.let { windowManager.removeView(it) }
+        } catch (_: Exception) { }
+        overlay = null
+        monitor = null
+        isFloating = false
+        launchPending = false
+        activeService = null
+        val activity = WebViewHolder.activity
+        if (activity != null && web != null) {
+            activity.runOnUiThread { activity.attachWebView(web) }
+        }
+        Toast.makeText(this, "Не удалось открыть плавающее окно: ${error.message ?: "ошибка Android"}", Toast.LENGTH_LONG).show()
+        stopForeground(true)
+        stopSelf()
     }
 
     private fun openMainApp() {
@@ -154,10 +184,12 @@ class FloatingWindowService : Service() {
         overlay = null
         monitor = null
         isFloating = false
+        launchPending = false
         activeService = null
         if (activity != null && web != null) {
             (web.parent as? android.view.ViewGroup)?.removeView(web)
             activity.attachWebView(web)
+            activity.restoreFloatingView()
         }
         stopForeground(true)
         stopSelf()
@@ -208,15 +240,22 @@ class FloatingWindowService : Service() {
         private const val ACTION_RESTORE = "com.lumibaby.tv.RESTORE"
         @Volatile var isFloating = false
             private set
+        @Volatile var launchPending = false
+            private set
         @Volatile var restoreRequested = false
         @Volatile private var activeService: FloatingWindowService? = null
 
         fun launch(context: Context, webView: WebView) {
             WebViewHolder.webView = webView
-            isFloating = true
+            launchPending = true
             val intent = Intent(context, FloatingWindowService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
-            else context.startService(intent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
+                else context.startService(intent)
+            } catch (error: Exception) {
+                launchPending = false
+                throw error
+            }
         }
 
         fun restoreInto(activity: MainActivity, root: FrameLayout) {
