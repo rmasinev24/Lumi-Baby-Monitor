@@ -2,6 +2,10 @@ package com.lumibaby.tv
 
 import android.Manifest
 import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.res.Configuration
+import android.os.Build
+import android.util.Rational
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Canvas
@@ -31,6 +35,9 @@ import org.webrtc.VideoFrame
 class MainActivity : Activity() {
     private lateinit var video: SurfaceViewRenderer
     private lateinit var videoBox: FrameLayout
+    private lateinit var header: LinearLayout
+    private lateinit var controls: LinearLayout
+    private lateinit var footer: TextView
     private var textureView: TextureView? = null
     private var textureRenderer: LumiTextureRenderer? = null
     private var renderModeIndex = 2
@@ -63,7 +70,7 @@ class MainActivity : Activity() {
     private var connected = false
     private val qualityModes = listOf("low", "medium", "high")
     private val qualityLabels = listOf("480P", "720P", "1080P")
-    private var qualityIndex = 1
+    private var qualityIndex = 2
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,15 +84,15 @@ class MainActivity : Activity() {
             setPadding(36, 24, 36, 24)
             setBackgroundColor(Color.rgb(13, 13, 19))
         }
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val brandTitle = TextView(this).apply {
-            text = "LUMI BABY"
+            text = "Lumi Baby"
             textSize = 25f
             setTextColor(Color.WHITE)
             letterSpacing = .16f
         }
         status = TextView(this).apply {
-            text = "Родительский монитор · готов к подключению"
+            text = "РОДИТЕЛЬСКИЙ МОНИТОР  ·  ОЖИДАНИЕ"
             textSize = 15f
             setTextColor(Color.rgb(177, 174, 193))
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
@@ -111,18 +118,18 @@ class MainActivity : Activity() {
             height = -1
             weight = 3f
         })
-        val controls = LinearLayout(this).apply {
+        controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(26, 12, 0, 12)
         }
         val instructionHint = TextView(this).apply {
-            text = "Введите код с детского устройства"
+            text = "Подключение к детской камере"
             textSize = 15f
             setTextColor(Color.LTGRAY)
         }
         codeInput = EditText(this).apply {
-            hint = "8-значный код"
+            hint = "Код сопряжения"
             setSingleLine(true)
             textSize = 22f
             letterSpacing = .12f
@@ -134,19 +141,19 @@ class MainActivity : Activity() {
             background = roundedBackground(Color.rgb(24, 34, 58), Color.rgb(70, 190, 235), 2)
             filters = arrayOf(android.text.InputFilter.AllCaps(), android.text.InputFilter.LengthFilter(8))
         }
-        connectButton = makeButton("ПОДКЛЮЧИТЬ") { connect() }
-        micButton = makeButton("МИКРОФОН: ВЫКЛ") {
+        connectButton = makeButton("Подключить камеру") { connect() }
+        micButton = makeButton("Говорить · выкл.") {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 71)
             } else {
                 setParentMicEnabled(!micOn)
             }
         }.apply { isEnabled = false }
-        flipButton = makeButton("СМЕНИТЬ КАМЕРУ") { rtc?.sendControl("flip", true) }.apply { isEnabled = false }
-        qualityButton = makeButton("КАЧЕСТВО: 720P") {
+        flipButton = makeButton("Сменить камеру") { rtc?.sendControl("flip", true) }.apply { isEnabled = false }
+        qualityButton = makeButton("Качество · 1080p") {
             qualityIndex = (qualityIndex + 1) % qualityModes.size
             val mode = qualityModes[qualityIndex]
-            qualityButton.text = "КАЧЕСТВО: " + qualityLabels[qualityIndex]
+            qualityButton.text = "Качество · " + qualityLabels[qualityIndex].lowercase()
             rtc?.sendControl("quality", mode)
             showStatus("Запрошено качество " + qualityLabels[qualityIndex] + " на детской камере…")
         }.apply { isEnabled = false }
@@ -156,14 +163,10 @@ class MainActivity : Activity() {
         controls.addView(micButton)
         controls.addView(flipButton)
         controls.addView(qualityButton)
-        renderModeButton = makeButton("ВЫВОД: SURFACE OVERLAY") { cycleRenderMode() }
-        controls.addView(renderModeButton)
-        val testButton = makeButton("ТЕСТ ЭКРАНА") { toggleTestPattern() }
-        val diagnosticsButton = makeButton("ДИАГНОСТИКА") { toggleDiagnostics() }
-        val copyLogButton = makeButton("КОПИРОВАТЬ ЛОГ") { copyDiagnostics() }
-        controls.addView(testButton)
+        val pipButton = makeButton("Картинка в картинке  ↗") { enterLumiPip() }
+        controls.addView(pipButton)
+        val diagnosticsButton = makeButton("Техническая информация") { toggleDiagnostics() }
         controls.addView(diagnosticsButton)
-        controls.addView(copyLogButton)
         content.addView(controls, LinearLayout.LayoutParams(0, -1, 2f))
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 18; bottomMargin = 12 })
         diagnosticsText = TextView(this).apply {
@@ -177,10 +180,11 @@ class MainActivity : Activity() {
         videoBox.addView(diagnosticsText, FrameLayout.LayoutParams(-1, -1))
         diagnosticsText.bringToFront()
 
-        val footer = TextView(this).apply {
-            text = "Видео и звук идут напрямую между устройствами. Сервер используется только для сопряжения."
+        footer = TextView(this).apply {
+            text = "Видео и звук передаются напрямую между устройствами"
             textSize = 13f
-            setTextColor(Color.rgb(130, 127, 145))
+            setTextColor(Color.rgb(145, 158, 184))
+            gravity = Gravity.CENTER
         }
         root.addView(footer)
         setContentView(root)
@@ -215,6 +219,7 @@ class MainActivity : Activity() {
                 runOnUiThread { if (diagnosticsVisible) refreshDiagnostics() }
             }
         })
+        applyRenderMode()
         connectButton.requestFocus()
     }
 
@@ -237,11 +242,11 @@ class MainActivity : Activity() {
         setPadding(12, 8, 12, 8)
         isFocusable = true
         isFocusableInTouchMode = true
-        background = roundedBackground(Color.rgb(27, 105, 177), Color.rgb(56, 161, 220))
+        background = roundedBackground(Color.rgb(34, 52, 82), Color.rgb(83, 117, 166))
         setOnFocusChangeListener { view, focused ->
             (view as Button).apply {
-                background = if (focused) roundedBackground(Color.rgb(28, 145, 210), Color.WHITE, 3)
-                    else roundedBackground(Color.rgb(27, 105, 177), Color.rgb(56, 161, 220))
+                background = if (focused) roundedBackground(Color.rgb(48, 105, 158), Color.rgb(196, 224, 255), 3)
+                    else roundedBackground(Color.rgb(34, 52, 82), Color.rgb(83, 117, 166))
                 setTextColor(Color.WHITE)
                 scaleX = if (focused) 1.025f else 1f
                 scaleY = if (focused) 1.025f else 1f
@@ -262,6 +267,7 @@ class MainActivity : Activity() {
         val engine = NativeWebRtc(this, { showStatus(it) }, { track -> runOnUiThread { attachVideo(track) } }) { channel ->
             runOnUiThread {
                 connected = true
+                rtc?.sendControl("quality", "high")
                 micButton.isEnabled = true
                 flipButton.isEnabled = true
                 qualityButton.isEnabled = true
@@ -430,6 +436,43 @@ class MainActivity : Activity() {
         if (diagnosticsVisible) refreshDiagnostics()
     }
 
+
+    private fun enterLumiPip() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            showStatus("PiP не поддерживается этой версией Android.")
+            return
+        }
+        if (remoteVideo == null) {
+            showStatus("Сначала подключите детскую камеру.")
+            return
+        }
+        try {
+            val ratio = if (videoAspectRatio >= 1.0f && videoAspectRatio <= 2.39f) videoAspectRatio else 16f / 9f
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational((ratio * 1000).toInt(), 1000))
+                .build()
+            setPictureInPictureParams(params)
+            enterPictureInPictureMode(params)
+        } catch (error: Exception) {
+            showStatus("Не удалось открыть PiP: " + (error.message ?: "ошибка Android"))
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(inPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(inPictureInPictureMode, newConfig)
+        header.visibility = if (inPictureInPictureMode) View.GONE else View.VISIBLE
+        controls.visibility = if (inPictureInPictureMode) View.GONE else View.VISIBLE
+        footer.visibility = if (inPictureInPictureMode) View.GONE else View.VISIBLE
+        if (inPictureInPictureMode) {
+            videoBox.background = null
+            videoBox.layoutParams = LinearLayout.LayoutParams(-1, -1, 1f)
+        } else {
+            videoBox.background = roundedBackground(Color.BLACK, Color.rgb(83, 117, 166))
+            videoBox.layoutParams = LinearLayout.LayoutParams(0, -1, 3f)
+            updateTextureVideoLayout()
+        }
+    }
+
     private fun addDiagnostic(message: String) {
         val line = "${System.currentTimeMillis()}  $message"
         diagnosticLog.addLast(line)
@@ -548,7 +591,7 @@ class MainActivity : Activity() {
         connected = false
         micOn = false
         qualityIndex = 1
-        if (::qualityButton.isInitialized) qualityButton.text = "КАЧЕСТВО: 720P"
+        if (::qualityButton.isInitialized) qualityButton.text = "Качество · 1080p"
         if (::micButton.isInitialized) {
             micButton.text = "МИКРОФОН: ВЫКЛ"
             micButton.isEnabled = false
