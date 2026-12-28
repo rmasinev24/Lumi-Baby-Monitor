@@ -8,7 +8,8 @@ import java.util.concurrent.TimeUnit
 /** Raw Metered Realtime wire-protocol client; interoperates with the existing Lumi PWA. */
 class MeteredSignaling(
     private val onMessage: (JSONObject) -> Unit,
-    private val onState: (String) -> Unit
+    private val onState: (String) -> Unit,
+    private val onReady: () -> Unit
 ) {
     companion object {
         private const val PUBLISHABLE_KEY = "pk_live_8999cda1c4c10575b713f8ca4b1902079f661445"
@@ -20,6 +21,7 @@ class MeteredSignaling(
     private var socket: WebSocket? = null
     private var channel: String? = null
     private var ready = false
+    private var subscribeRequestId: String? = null
 
     fun connect(pairCode: String) {
         channel = "lumi-room-$pairCode"
@@ -37,12 +39,18 @@ class MeteredSignaling(
                 when (frame.optString("type")) {
                     "welcome" -> {
                         val room = channel ?: return
+                        subscribeRequestId = UUID.randomUUID().toString()
                         webSocket.send(JSONObject()
                             .put("type", "subscribe")
                             .put("channel", room)
-                            .put("requestId", UUID.randomUUID().toString()).toString())
-                        ready = true
-                        onState("Сервер сопряжения подключён")
+                            .put("requestId", subscribeRequestId).toString())
+                    }
+                    "ack" -> {
+                        if (frame.optString("requestId") == subscribeRequestId) {
+                            ready = true
+                            onState("Сервер сопряжения подключён")
+                            onReady()
+                        }
                     }
                     "message" -> {
                         val data = frame.optJSONObject("data") ?: return
@@ -81,6 +89,7 @@ class MeteredSignaling(
 
     fun close() {
         ready = false
+        subscribeRequestId = null
         channel = null
         socket?.close(1000, "Lumi TV stopped")
         socket = null
