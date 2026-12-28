@@ -31,6 +31,9 @@ class MainActivity : Activity() {
     private var activeCode: String? = null
     private var micOn = false
     private var connected = false
+    private val qualityModes = listOf("low", "medium", "high")
+    private val qualityLabels = listOf("480P", "720P", "1080P")
+    private var qualityIndex = 1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -106,7 +109,11 @@ class MainActivity : Activity() {
         }.apply { isEnabled = false }
         flipButton = makeButton("СМЕНИТЬ КАМЕРУ") { rtc?.sendControl("flip", true) }.apply { isEnabled = false }
         qualityButton = makeButton("КАЧЕСТВО: 720P") {
-            rtc?.sendControl("quality", "medium")
+            qualityIndex = (qualityIndex + 1) % qualityModes.size
+            val mode = qualityModes[qualityIndex]
+            qualityButton.text = "КАЧЕСТВО: " + qualityLabels[qualityIndex]
+            rtc?.sendControl("quality", mode)
+            showStatus("Запрошено качество " + qualityLabels[qualityIndex] + " на детской камере…")
         }.apply { isEnabled = false }
         controls.addView(instructionHint)
         controls.addView(codeInput, LinearLayout.LayoutParams(-1, 58).apply { topMargin = 10 })
@@ -240,9 +247,17 @@ class MainActivity : Activity() {
     }
 
     private fun attachVideo(track: VideoTrack?) {
+        if (remoteVideo === track) return
         remoteVideo?.removeSink(video)
         remoteVideo = track
-        track?.addSink(video)
+        if (track != null) {
+            track.setEnabled(true)
+            video.setScalingType(org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+            track.addSink(video)
+            showStatus("Видеодорожка подключена")
+        } else {
+            showStatus("Ожидаем видеодорожку…")
+        }
     }
 
     private fun showStatus(text: String) {
@@ -258,6 +273,8 @@ class MainActivity : Activity() {
         activeCode = null
         connected = false
         micOn = false
+        qualityIndex = 1
+        if (::qualityButton.isInitialized) qualityButton.text = "КАЧЕСТВО: 720P"
         if (::micButton.isInitialized) {
             micButton.text = "МИКРОФОН: ВЫКЛ"
             micButton.isEnabled = false
