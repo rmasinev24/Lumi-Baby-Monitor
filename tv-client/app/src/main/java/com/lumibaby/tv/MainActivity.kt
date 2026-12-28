@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -88,12 +89,14 @@ class MainActivity : Activity() {
         codeInput = EditText(this).apply {
             hint = "8-значный код"
             setSingleLine(true)
-            textSize = 23f
-            letterSpacing = .18f
+            textSize = 22f
+            letterSpacing = .12f
             setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
+            setHintTextColor(Color.rgb(150, 160, 185))
+            setPadding(18, 8, 18, 8)
             isFocusable = true
             isFocusableInTouchMode = true
+            background = roundedBackground(Color.rgb(24, 34, 58), Color.rgb(70, 190, 235), 2)
             filters = arrayOf(android.text.InputFilter.AllCaps(), android.text.InputFilter.LengthFilter(8))
         }
         connectButton = makeButton("ПОДКЛЮЧИТЬ") { connect() }
@@ -126,14 +129,37 @@ class MainActivity : Activity() {
         connectButton.requestFocus()
     }
 
+    private fun roundedBackground(fill: Int, stroke: Int, strokeWidth: Int = 1) =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 12f
+            setColor(fill)
+            setStroke(strokeWidth, stroke)
+        }
+
     private fun makeButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
         isAllCaps = false
-        textSize = 15f
+        textSize = 18f
+        setTextColor(Color.WHITE)
+        gravity = Gravity.CENTER
+        minHeight = 64
+        minimumHeight = 64
+        setPadding(12, 8, 12, 8)
         isFocusable = true
         isFocusableInTouchMode = true
+        background = roundedBackground(Color.rgb(27, 105, 177), Color.rgb(56, 161, 220))
+        setOnFocusChangeListener { view, focused ->
+            (view as Button).apply {
+                background = if (focused) roundedBackground(Color.rgb(28, 145, 210), Color.WHITE, 3)
+                    else roundedBackground(Color.rgb(27, 105, 177), Color.rgb(56, 161, 220))
+                setTextColor(Color.WHITE)
+                scaleX = if (focused) 1.025f else 1f
+                scaleY = if (focused) 1.025f else 1f
+            }
+        }
         setOnClickListener { action() }
-        layoutParams = LinearLayout.LayoutParams(-1, 54).apply { topMargin = 8 }
+        layoutParams = LinearLayout.LayoutParams(-1, 66).apply { topMargin = 10 }
     }
 
     private fun connect() {
