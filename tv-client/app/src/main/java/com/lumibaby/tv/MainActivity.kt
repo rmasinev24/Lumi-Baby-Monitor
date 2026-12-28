@@ -78,160 +78,259 @@ class MainActivity : Activity() {
         buildInterface()
     }
 
+    private lateinit var videoPlaceholder: View
+    private lateinit var videoTop: LinearLayout
+    private lateinit var bottomStatusBar: LinearLayout
+    private var isVideoFullscreen = false
+    private var remoteCameraAudioOn = true
+
     private fun buildInterface() {
-        val bg = Color.rgb(8, 12, 22)
-        val panel = Color.rgb(20, 29, 47)
-        val soft = Color.rgb(28, 41, 64)
-        val muted = Color.rgb(157, 174, 202)
+        val bg = Color.rgb(12, 15, 25)
+        val panel = Color.rgb(27, 33, 49)
+        val panel2 = Color.rgb(36, 43, 62)
+        val muted = Color.rgb(174, 181, 202)
+        val accent = Color.rgb(169, 145, 255)
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(34, 22, 34, 22)
+            setPadding(24, 10, 24, 16)
             setBackgroundColor(bg)
-            clipToPadding = false
         }
+
         header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(8, 0, 8, 12)
+            setPadding(8, 0, 8, 8)
         }
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(TextView(this).apply {
-            text = "Lumi Baby"; textSize = 29f; setTextColor(Color.WHITE)
+        header.addView(TextView(this).apply {
+            text = "☾"; textSize = 29f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = roundedBackground(Color.rgb(59, 52, 94), Color.rgb(100, 87, 155), 2)
+        }, LinearLayout.LayoutParams(52, 52).apply { rightMargin = 12 })
+        header.addView(TextView(this).apply {
+            text = "Lumi"; textSize = 21f; setTextColor(Color.WHITE)
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
-        brand.addView(TextView(this).apply {
-            text = "РОДИТЕЛЬСКИЙ МОНИТОР"; textSize = 11f; letterSpacing = .18f
-            setTextColor(muted)
-        })
-        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(TextView(this).apply {
-            text = "● LIVE"; textSize = 13f; setTextColor(Color.rgb(85, 226, 151))
-            gravity = Gravity.CENTER; setPadding(18, 9, 18, 9)
-            background = roundedBackground(Color.rgb(17, 55, 48), Color.rgb(28, 102, 79))
-        }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = 14 })
+            text = " Baby Monitor"; textSize = 19f; setTextColor(muted)
+        })
+        header.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val tabs = listOf("▣  Монитор", "◷  События", "▥  Аналитика", "⚙  Настройки")
+        tabs.forEachIndexed { index, label ->
+            header.addView(TextView(this).apply {
+                text = label; textSize = 14f; gravity = Gravity.CENTER
+                setTextColor(if (index == 0) Color.WHITE else muted)
+                setPadding(15, 11, 15, 11)
+                background = if (index == 0) roundedBackground(Color.rgb(61, 55, 94), accent, 2)
+                    else roundedBackground(Color.TRANSPARENT, Color.TRANSPARENT)
+            }, LinearLayout.LayoutParams(-2, 48).apply { rightMargin = 5 })
+        }
+        header.addView(Space(this), LinearLayout.LayoutParams(0, 1, .45f))
+        header.addView(TextView(this).apply {
+            text = "●"; textSize = 17f; setTextColor(Color.rgb(55, 224, 132))
+        })
         status = TextView(this).apply {
-            text = "Ожидание камеры"; textSize = 14f; setTextColor(muted)
-            gravity = Gravity.CENTER_VERTICAL
+            text = " Онлайн"; textSize = 14f; setTextColor(muted)
         }
         header.addView(status)
-        root.addView(header, LinearLayout.LayoutParams(-1, 68))
+        root.addView(header, LinearLayout.LayoutParams(-1, 66))
 
         val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         video = SurfaceViewRenderer(this).apply {
-            setBackgroundColor(Color.BLACK); setEnableHardwareScaler(true)
-            setMirror(false); setZOrderMediaOverlay(true)
+            setBackgroundColor(Color.BLACK)
+            setEnableHardwareScaler(true)
+            setMirror(false)
+            setZOrderMediaOverlay(true)
         }
         videoBox = FrameLayout(this).apply {
-            background = roundedBackground(Color.rgb(3, 6, 12), Color.rgb(53, 72, 101))
+            background = roundedBackground(Color.rgb(5, 7, 12), Color.rgb(59, 67, 87), 2)
             clipToOutline = true
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateTextureVideoLayout() }
         }
         videoBox.addView(video, FrameLayout.LayoutParams(-1, -1))
-        val placeholder = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            setPadding(24, 24, 24, 24); isClickable = false
-        }
-        placeholder.addView(TextView(this).apply {
-            text = "◉"; textSize = 48f; setTextColor(Color.rgb(119, 153, 206)); gravity = Gravity.CENTER
-        })
-        placeholder.addView(TextView(this).apply {
-            text = "Видео с детской камеры"; textSize = 23f
-            setTextColor(Color.rgb(222, 231, 247)); gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 4)
-        })
-        placeholder.addView(TextView(this).apply {
-            text = "Ожидаем видеопоток  ·  16:9"; textSize = 14f
-            setTextColor(muted); gravity = Gravity.CENTER
-        })
-        videoBox.addView(placeholder, FrameLayout.LayoutParams(-1, -1))
-        body.addView(videoBox, LinearLayout.LayoutParams(0, -1, 2.25f).apply { rightMargin = 18 })
-
-        controls = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.TOP
-            setPadding(22, 18, 22, 18)
-            background = roundedBackground(panel, Color.rgb(48, 65, 91))
-        }
-        controls.addView(TextView(this).apply {
-            text = "Подключение"; textSize = 21f; setTextColor(Color.WHITE)
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        })
-        controls.addView(TextView(this).apply {
-            text = "Введите код с детского устройства"; textSize = 13f
-            setTextColor(muted); setPadding(0, 4, 0, 12)
-        })
-        codeInput = EditText(this).apply {
-            hint = "КОД СОПРЯЖЕНИЯ"; setSingleLine(true); textSize = 18f
-            letterSpacing = .12f; setTextColor(Color.WHITE); setHintTextColor(Color.rgb(117, 135, 164))
-            setPadding(16, 8, 16, 8); isFocusable = true; isFocusableInTouchMode = true
-            background = roundedBackground(soft, Color.rgb(65, 91, 128))
-            filters = arrayOf(android.text.InputFilter.AllCaps(), android.text.InputFilter.LengthFilter(8))
-        }
-        controls.addView(codeInput, LinearLayout.LayoutParams(-1, 54))
-        connectButton = makeButton("Подключить камеру") { connect() }
-        controls.addView(connectButton, LinearLayout.LayoutParams(-1, 56).apply { topMargin = 10 })
-        controls.addView(View(this).apply { setBackgroundColor(Color.rgb(54, 69, 92)) },
-            LinearLayout.LayoutParams(-1, 1).apply { topMargin = 18; bottomMargin = 14 })
-        controls.addView(TextView(this).apply {
-            text = "Управление"; textSize = 19f; setTextColor(Color.WHITE)
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
-
-        micButton = makeButton("Включить микрофон") {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 71)
-            else setParentMicEnabled(!micOn)
-        }.apply { isEnabled = false }
-        flipButton = makeButton("Переключить камеру") { rtc?.sendControl("flip", true) }.apply { isEnabled = false }
-        qualityButton = makeButton("Качество  ·  1080p") {
-            qualityIndex = (qualityIndex + 1) % qualityModes.size
-            val mode = qualityModes[qualityIndex]
-            qualityButton.text = "Качество  ·  " + qualityLabels[qualityIndex].lowercase()
-            rtc?.sendControl("quality", mode); showStatus("Запрошено качество " + qualityLabels[qualityIndex])
-        }.apply { isEnabled = false }
-        listOf(micButton, flipButton, qualityButton).forEach {
-            controls.addView(it, LinearLayout.LayoutParams(-1, 54).apply { bottomMargin = 8 })
-        }
-        if (supportsTvPip()) {
-            controls.addView(makeButton("Режим PiP  ↗") { enterLumiPip() },
-                LinearLayout.LayoutParams(-1, 54).apply { topMargin = 4 })
-        } else {
-            controls.addView(TextView(this).apply {
-                text = "PiP не поддерживается системой этого ТВ"; textSize = 12f
-                setTextColor(muted); setPadding(4, 8, 4, 4)
+        videoPlaceholder = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(24, 24, 24, 24)
+            isClickable = false
+        }.also { placeholder ->
+            (placeholder as LinearLayout).addView(TextView(this).apply {
+                text = "◉"; textSize = 48f; gravity = Gravity.CENTER
+                setTextColor(Color.rgb(135, 146, 190))
+            })
+            placeholder.addView(TextView(this).apply {
+                text = "Видео с детской камеры"; textSize = 22f
+                gravity = Gravity.CENTER; setTextColor(Color.rgb(229, 233, 247))
+                setPadding(0, 8, 0, 4)
+            })
+            placeholder.addView(TextView(this).apply {
+                text = "Ожидаем видеопоток  ·  16:9"; textSize = 14f
+                gravity = Gravity.CENTER; setTextColor(muted)
             })
         }
-        controls.addView(makeButton("Техническая информация") { toggleDiagnostics() },
-            LinearLayout.LayoutParams(-1, 46).apply { topMargin = 10 })
-        body.addView(controls, LinearLayout.LayoutParams(0, -1, 1f))
+        videoBox.addView(videoPlaceholder, FrameLayout.LayoutParams(-1, -1))
+
+        videoTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(22, 14, 16, 0)
+        }
+        videoTop.addView(TextView(this).apply {
+            text = "●"; textSize = 19f; setTextColor(Color.rgb(55, 224, 132))
+        })
+        val videoTitleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        videoTitleBlock.addView(TextView(this).apply {
+            text = "Детская камера"; textSize = 19f
+            setTextColor(Color.WHITE); setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        videoTitleBlock.addView(TextView(this).apply {
+            text = "1080p  ·  25 fps"; textSize = 13f; setTextColor(muted)
+        })
+        videoTop.addView(videoTitleBlock, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 9 })
+        videoTop.addView(makeOverlayButton("⛶") { toggleVideoFullscreen() },
+            LinearLayout.LayoutParams(44, 44).apply { rightMargin = 7 })
+        videoTop.addView(makeOverlayButton("↗") { enterLumiPip() },
+            LinearLayout.LayoutParams(44, 44))
+        videoBox.addView(videoTop, FrameLayout.LayoutParams(-1, 66, Gravity.TOP))
+
+        val videoBottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(16, 0, 16, 12)
+        }
+        videoBottom.addView(makeOverlayButton("Ⅱ") {
+            val enabled = remoteVideo?.enabled() == true
+            remoteVideo?.setEnabled(!enabled)
+            showStatus(if (enabled) "Видео приостановлено" else "Видео воспроизводится")
+        }, LinearLayout.LayoutParams(48, 48).apply { rightMargin = 8 })
+        videoBottom.addView(makeOverlayButton("◖))") {
+            Toast.makeText(this, "Громкость регулируется телевизором", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(48, 48).apply { rightMargin = 12 })
+        videoBottom.addView(TextView(this).apply {
+            text = "1080p"; textSize = 13f; setTextColor(Color.WHITE)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        videoBottom.addView(TextView(this).apply {
+            text = "●  Онлайн"; textSize = 13f; setTextColor(Color.rgb(65, 226, 137))
+            setPadding(13, 8, 13, 8)
+            background = roundedBackground(Color.rgb(39, 47, 64), Color.rgb(67, 77, 99))
+        })
+        videoBox.addView(videoBottom, FrameLayout.LayoutParams(-1, 62, Gravity.BOTTOM))
+
+        body.addView(videoBox, LinearLayout.LayoutParams(0, -1, 3.2f).apply { rightMargin = 14 })
+
+        controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = null
+        }
+        val tileRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val tileData = listOf(
+            listOf("♩" to "Говорить", "▣" to "Снимок"),
+            listOf("◖))" to "Звук камеры", "↻" to "Сменить камеру"),
+            listOf("HD" to "Качество", "▣" to "Картинка в картинке")
+        )
+        tileData.forEachIndexed { rowIndex, row ->
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.forEachIndexed { colIndex, item ->
+                val action: () -> Unit = when (rowIndex * 2 + colIndex) {
+                    0 -> { {
+                        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 71)
+                        } else setParentMicEnabled(!micOn)
+                    } }
+                    1 -> { { saveSnapshot() } }
+                    2 -> { {
+                        remoteCameraAudioOn = !remoteCameraAudioOn
+                        rtc?.sendControl("mic", remoteCameraAudioOn)
+                        showStatus(if (remoteCameraAudioOn) "Звук детской камеры включён" else "Звук детской камеры выключен")
+                    } }
+                    3 -> { { rtc?.sendControl("flip", true); showStatus("Запрошено переключение камеры") } }
+                    4 -> { {
+                        qualityIndex = (qualityIndex + 1) % qualityModes.size
+                        rtc?.sendControl("quality", qualityModes[qualityIndex])
+                        showStatus("Качество: " + qualityLabels[qualityIndex])
+                    } }
+                    else -> { { enterLumiPip() } }
+                }
+                line.addView(makeFeatureTile(item.first, item.second, action, rowIndex == 0 && colIndex == 0),
+                    LinearLayout.LayoutParams(0, -1, 1f).apply {
+                        if (colIndex == 0) rightMargin = 7 else leftMargin = 7
+                    })
+            }
+            tileRows.addView(line, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+                if (rowIndex < 2) bottomMargin = 8
+            })
+        }
+        controls.addView(tileRows, LinearLayout.LayoutParams(-1, -1))
+        body.addView(controls, LinearLayout.LayoutParams(0, -1, 1.08f))
         root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        bottomStatusBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(10, 10, 10, 10)
+            background = roundedBackground(panel, Color.rgb(57, 65, 85), 2)
+        }
+        val statusItems = listOf(
+            Triple("∿", "Звук", "Камера"),
+            Triple("⌁", "Движение", "Нет данных"),
+            Triple("▤", "Сон", "Нет данных"),
+            Triple("▣", "Устройство", "Ожидание подключения")
+        )
+        statusItems.forEachIndexed { index, item ->
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(10, 3, 10, 3)
+            }
+            cell.addView(TextView(this).apply {
+                text = item.first; textSize = 25f; gravity = Gravity.CENTER
+                setTextColor(Color.rgb(216, 220, 239))
+                background = roundedBackground(panel2, Color.rgb(55, 64, 85))
+            }, LinearLayout.LayoutParams(54, 54).apply { rightMargin = 10 })
+            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            labels.addView(TextView(this).apply {
+                text = item.second; textSize = 14f; setTextColor(Color.WHITE)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            labels.addView(TextView(this).apply {
+                text = "●  " + item.third; textSize = 12f
+                setTextColor(if (index == 3) Color.rgb(75, 224, 135) else muted)
+                setPadding(0, 3, 0, 0)
+            })
+            cell.addView(labels)
+            bottomStatusBar.addView(cell, LinearLayout.LayoutParams(0, -1, 1f))
+            if (index < 3) bottomStatusBar.addView(View(this).apply {
+                setBackgroundColor(Color.rgb(63, 71, 91))
+            }, LinearLayout.LayoutParams(1, 46))
+        }
+        root.addView(bottomStatusBar, LinearLayout.LayoutParams(-1, 92).apply { topMargin = 12 })
+
         diagnosticsText = TextView(this).apply {
-            textSize = 12f; typeface = android.graphics.Typeface.MONOSPACE
-            setTextColor(Color.WHITE); setBackgroundColor(Color.argb(235, 5, 9, 16))
-            setPadding(18, 14, 18, 14); visibility = View.GONE
+            textSize = 12f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.argb(235, 5, 9, 16))
+            setPadding(18, 14, 18, 14)
+            visibility = View.GONE
         }
         videoBox.addView(diagnosticsText, FrameLayout.LayoutParams(-1, -1))
-        diagnosticsText.bringToFront()
-        footer = TextView(this).apply {
-            text = "Прямое соединение  ·  Видео и звук передаются между устройствами"
-            textSize = 11f; letterSpacing = .04f; setTextColor(Color.rgb(113, 132, 160))
-            gravity = Gravity.CENTER; setPadding(0, 12, 0, 0)
-        }
-        root.addView(footer)
         setContentView(root)
         video.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
-                surfaceState = "создана"; surfaceSize = "${holder.surfaceFrame.width()}×${holder.surfaceFrame.height()}"
+                surfaceState = "создана"
+                surfaceSize = "${holder.surfaceFrame.width()}×${holder.surfaceFrame.height()}"
                 addDiagnostic("Surface создана · $surfaceSize")
                 runOnUiThread { if (diagnosticsVisible) refreshDiagnostics() }
             }
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                surfaceState = "активна"; surfaceSize = "${width}×${height}"
+                surfaceState = "активна"
+                surfaceSize = "${width}×${height}"
                 addDiagnostic("Surface изменена · ${width}×${height}")
                 runOnUiThread { if (diagnosticsVisible) refreshDiagnostics() }
             }
             override fun surfaceDestroyed(holder: SurfaceHolder) {
-                surfaceState = "уничтожена"; addDiagnostic("Surface уничтожена")
+                surfaceState = "уничтожена"
+                addDiagnostic("Surface уничтожена")
                 runOnUiThread { if (diagnosticsVisible) refreshDiagnostics() }
             }
         })
@@ -248,7 +347,103 @@ class MainActivity : Activity() {
             }
         })
         applyRenderMode()
-        connectButton.requestFocus()
+        videoPlaceholder.bringToFront()
+        videoTop.bringToFront()
+        videoBottom.bringToFront()
+        diagnosticsText.bringToFront()
+    }
+
+    private fun makeOverlayButton(label: String, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 21f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            isFocusable = true
+            background = roundedBackground(Color.argb(170, 37, 43, 60), Color.argb(110, 125, 137, 164))
+            setOnFocusChangeListener { view, focused ->
+                view.background = roundedBackground(
+                    if (focused) Color.rgb(75, 64, 117) else Color.argb(170, 37, 43, 60),
+                    if (focused) Color.rgb(178, 155, 255) else Color.argb(110, 125, 137, 164),
+                    if (focused) 2 else 1
+                )
+            }
+            setOnClickListener { action() }
+        }
+
+    private fun makeFeatureTile(glyph: String, title: String, action: () -> Unit, selected: Boolean = false): LinearLayout {
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(6, 8, 6, 8)
+            isFocusable = true
+            isClickable = true
+            background = roundedBackground(
+                if (selected) Color.rgb(66, 57, 103) else Color.rgb(30, 36, 52),
+                if (selected) Color.rgb(171, 146, 255) else Color.rgb(52, 60, 79),
+                if (selected) 2 else 1
+            )
+        }
+        tile.addView(TextView(this).apply {
+            text = glyph
+            textSize = 29f
+            gravity = Gravity.CENTER
+            setTextColor(if (selected) Color.rgb(225, 216, 255) else Color.rgb(216, 221, 239))
+        }, LinearLayout.LayoutParams(-1, 46))
+        tile.addView(TextView(this).apply {
+            text = title
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(2, 3, 2, 0)
+        }, LinearLayout.LayoutParams(-1, -2))
+        tile.setOnFocusChangeListener { view, focused ->
+            view.background = roundedBackground(
+                if (focused || selected) Color.rgb(66, 57, 103) else Color.rgb(30, 36, 52),
+                if (focused || selected) Color.rgb(171, 146, 255) else Color.rgb(52, 60, 79),
+                if (focused || selected) 2 else 1
+            )
+            view.scaleX = if (focused) 1.025f else 1f
+            view.scaleY = if (focused) 1.025f else 1f
+        }
+        tile.setOnClickListener { action() }
+        return tile
+    }
+
+    private fun toggleVideoFullscreen() {
+        isVideoFullscreen = !isVideoFullscreen
+        header.visibility = if (isVideoFullscreen) View.GONE else View.VISIBLE
+        controls.visibility = if (isVideoFullscreen) View.GONE else View.VISIBLE
+        bottomStatusBar.visibility = if (isVideoFullscreen) View.GONE else View.VISIBLE
+        val params = videoBox.layoutParams as LinearLayout.LayoutParams
+        params.weight = if (isVideoFullscreen) 1f else 3.2f
+        videoBox.layoutParams = params
+        showStatus(if (isVideoFullscreen) "Полноэкранный просмотр" else "Обычный режим")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun saveSnapshot() {
+        val bitmap = textureView?.getBitmap()
+        if (bitmap == null) {
+            Toast.makeText(this, "Сначала подключите камеру", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val uri = android.provider.MediaStore.Images.Media.insertImage(
+                contentResolver, bitmap, "Lumi Baby · ${System.currentTimeMillis()}", "Снимок с детской камеры"
+            )
+            Toast.makeText(
+                this,
+                if (uri != null) "Снимок сохранён в галерею" else "Не удалось сохранить снимок",
+                Toast.LENGTH_SHORT
+            ).show()
+            addDiagnostic("Snapshot saved · $uri")
+        } catch (error: Exception) {
+            Toast.makeText(this, "Ошибка сохранения снимка", Toast.LENGTH_SHORT).show()
+            addDiagnostic("Snapshot error: ${error.message}")
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     private fun roundedBackground(fill: Int, stroke: Int, strokeWidth: Int = 1) =
@@ -368,6 +563,7 @@ class MainActivity : Activity() {
         remoteVideoSink?.let { sink -> remoteVideo?.removeSink(sink) }
         remoteVideoSink = null
         remoteVideo = track
+        if (::videoPlaceholder.isInitialized) videoPlaceholder.visibility = if (track == null) View.VISIBLE else View.GONE
         firstFrameReported = false
         if (track != null) {
             track.setEnabled(true)
@@ -625,12 +821,13 @@ class MainActivity : Activity() {
         qualityIndex = 2
         if (::qualityButton.isInitialized) qualityButton.text = "Качество  ·  1080p"
         if (::micButton.isInitialized) {
-            micButton.text = "МИКРОФОН: ВЫКЛ"
+            micButton.text = "Говорить"
             micButton.isEnabled = false
             flipButton.isEnabled = false
             qualityButton.isEnabled = false
         }
         if (::connectButton.isInitialized) connectButton.isEnabled = true
+        remoteCameraAudioOn = true
     }
 
     override fun onDestroy() {
