@@ -36,9 +36,6 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         buildInterface()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 71)
-        }
     }
 
     private fun buildInterface() {
@@ -101,9 +98,11 @@ class MainActivity : Activity() {
         }
         connectButton = makeButton("ПОДКЛЮЧИТЬ") { connect() }
         micButton = makeButton("МИКРОФОН: ВЫКЛ") {
-            micOn = !micOn
-            rtc?.setParentMic(micOn)
-            micButton.text = if (micOn) "МИКРОФОН: ВКЛ" else "МИКРОФОН: ВЫКЛ"
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 71)
+            } else {
+                setParentMicEnabled(!micOn)
+            }
         }.apply { isEnabled = false }
         flipButton = makeButton("СМЕНИТЬ КАМЕРУ") { rtc?.sendControl("flip", true) }.apply { isEnabled = false }
         qualityButton = makeButton("КАЧЕСТВО: 720P") {
@@ -168,11 +167,6 @@ class MainActivity : Activity() {
             showStatus("Введите полный 8-символьный код.")
             return
         }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 71)
-            showStatus("Разрешите доступ к микрофону и повторите подключение.")
-            return
-        }
         stopSession()
         activeCode = code
         val engine = NativeWebRtc(this, { showStatus(it) }, { track -> runOnUiThread { attachVideo(track) } }) { channel ->
@@ -225,6 +219,23 @@ class MainActivity : Activity() {
                 }
             }
             "ice-candidate" -> message.optJSONObject("candidate")?.let { rtc?.addIce(it) }
+        }
+    }
+
+    private fun setParentMicEnabled(enabled: Boolean) {
+        micOn = enabled
+        rtc?.setParentMic(enabled)
+        if (::micButton.isInitialized) micButton.text = if (enabled) "МИКРОФОН: ВКЛ" else "МИКРОФОН: ВЫКЛ"
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 71) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                setParentMicEnabled(true)
+            } else {
+                showStatus("Микрофон не разрешён. Просмотр видео и звука камеры продолжит работать.")
+            }
         }
     }
 
