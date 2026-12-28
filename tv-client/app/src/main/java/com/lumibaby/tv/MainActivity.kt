@@ -491,9 +491,6 @@ class MainActivity : Activity() {
             runOnUiThread {
                 connected = true
                 rtc?.sendControl("quality", "high")
-                micButton.isEnabled = true
-                flipButton.isEnabled = true
-                qualityButton.isEnabled = true
                 showStatus("Канал управления готов")
             }
         }
