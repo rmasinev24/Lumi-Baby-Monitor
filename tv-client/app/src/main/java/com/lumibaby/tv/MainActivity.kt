@@ -61,6 +61,10 @@ class MainActivity : Activity() {
     }
 
     internal fun attachWebView(view: WebView) {
+        if (::webView.isInitialized && webView !== view) {
+            (webView.parent as? android.view.ViewGroup)?.removeView(webView)
+            webView.destroy()
+        }
         (view.parent as? android.view.ViewGroup)?.removeView(view)
         if (root.indexOfChild(view) < 0) {
             root.addView(
