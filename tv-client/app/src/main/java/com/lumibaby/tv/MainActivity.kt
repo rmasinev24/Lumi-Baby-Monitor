@@ -8,7 +8,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -22,6 +24,7 @@ import android.widget.Toast
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var webView: WebView
+    private lateinit var floatingButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,11 +44,21 @@ class MainActivity : Activity() {
             )
         )
 
-        val floatingButton = Button(this).apply {
-            text = "Плавающее окно"
+        floatingButton = Button(this).apply {
+            text = "ПЛАВАЮЩЕЕ ОКНО"
+            contentDescription = "Запустить плавающее окно Lumi Baby"
             isFocusable = true
             isFocusableInTouchMode = true
+            isClickable = true
+            isAllCaps = false
+            textSize = 14f
+            setPadding(dp(18), dp(12), dp(18), dp(12))
             setOnClickListener { enterFloatingMode() }
+            setOnFocusChangeListener { view, hasFocus ->
+                view.scaleX = if (hasFocus) 1.06f else 1f
+                view.scaleY = if (hasFocus) 1.06f else 1f
+                view.alpha = if (hasFocus) 1f else 0.88f
+            }
         }
         val buttonParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -55,7 +68,10 @@ class MainActivity : Activity() {
             setMargins(0, 0, dp(22), dp(18))
         }
         root.addView(floatingButton, buttonParams)
+        root.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         setContentView(root)
+        // Put the native Android TV action in the initial D-pad focus chain.
+        floatingButton.post { floatingButton.requestFocus() }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 410)
         }
@@ -118,6 +134,28 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            (event.keyCode == KeyEvent.KEYCODE_MENU ||
+             event.keyCode == KeyEvent.KEYCODE_PROG_RED ||
+             event.keyCode == KeyEvent.KEYCODE_F1)
+        ) {
+            enterFloatingMode()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onKeyLongPress(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+            keyCode == KeyEvent.KEYCODE_ENTER
+        ) {
+            enterFloatingMode()
+            return true
+        }
+        return super.onKeyLongPress(keyCode, event)
     }
 
     private fun enterFloatingMode() {
