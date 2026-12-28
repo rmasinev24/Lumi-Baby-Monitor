@@ -14,13 +14,13 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import org.webrtc.DataChannel
-import org.webrtc.TextureViewRenderer
+import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoTrack
 import org.webrtc.VideoSink
 import org.webrtc.VideoFrame
 
 class MainActivity : Activity() {
-    private lateinit var video: TextureViewRenderer
+    private lateinit var video: SurfaceViewRenderer
     private lateinit var status: TextView
     private lateinit var codeInput: EditText
     private lateinit var connectButton: Button
@@ -69,10 +69,12 @@ class MainActivity : Activity() {
         root.addView(header)
 
         val content = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        video = TextureViewRenderer(this).apply {
+        video = SurfaceViewRenderer(this).apply {
             setBackgroundColor(Color.BLACK)
             setEnableHardwareScaler(true)
             setMirror(false)
+            // Keep the video surface above the black placeholder/container layer on TV.
+            setZOrderMediaOverlay(true)
         }
         val videoBox = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         videoBox.addView(video, FrameLayout.LayoutParams(-1, -1))
