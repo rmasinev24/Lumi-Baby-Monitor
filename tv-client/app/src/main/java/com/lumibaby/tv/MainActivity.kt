@@ -15,6 +15,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.SystemClock
 import android.view.WindowManager
+import android.view.SurfaceHolder
 import android.widget.*
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -35,6 +36,10 @@ class MainActivity : Activity() {
     private var receivedFrames = 0L
     private var lastFrameSize = "—"
     private var lastFrameAt = 0L
+    @Volatile private var rendererFirstFrameAt = 0L
+    @Volatile private var rendererResolution = "—"
+    @Volatile private var surfaceState = "не создана"
+    @Volatile private var surfaceSize = "—"
     private lateinit var status: TextView
     private lateinit var codeInput: EditText
     private lateinit var connectButton: Button
@@ -167,7 +172,37 @@ class MainActivity : Activity() {
         }
         root.addView(footer)
         setContentView(root)
-        video.init(TvEgl.base.eglBaseContext, null)
+        video.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                surfaceState = "создана"
+                surfaceSize = "${holder.surfaceFrame.width()}×${holder.surfaceFrame.height()}"
+                addDiagnostic("Surface создана · $surfaceSize")
+                runOnUiThread { if (diagnosticsVisible) refreshDiagnostics() }
+            }
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                surfaceState = "активна"
+                surfaceSize = "${width}×${height}"
+                addDiagnostic("Surface изменена · ${width}×${height}")
+                runOnUiThread { if (diagnosticsVisible) refreshDiagnostics() }
+            }
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                surfaceState = "уничтожена"
+                addDiagnostic("Surface уничтожена")
+                runOnUiThread { if (diagnosticsVisible) refreshDiagnostics() }
+            }
+        })
+        video.init(TvEgl.base.eglBaseContext, object : org.webrtc.RendererCommon.RendererEvents {
+            override fun onFirstFrameRendered() {
+                rendererFirstFrameAt = SystemClock.elapsedRealtime()
+                addDiagnostic("RENDERER: первый кадр реально отрисован")
+                runOnUiThread { showStatus("Renderer отрисовал первый кадр") }
+            }
+            override fun onFrameResolutionChanged(videoWidth: Int, videoHeight: Int, rotation: Int) {
+                rendererResolution = "${videoWidth}×${videoHeight} · поворот ${rotation}°"
+                addDiagnostic("RENDERER: разрешение $rendererResolution")
+                runOnUiThread { if (diagnosticsVisible) refreshDiagnostics() }
+            }
+        })
         connectButton.requestFocus()
     }
 
@@ -325,7 +360,12 @@ class MainActivity : Activity() {
             appendLine("Кадры всего: $receivedFrames")
             appendLine("Последний кадр: $lastFrameSize")
             appendLine("Последний кадр был: $age")
-            appendLine("Рендерер: ${video.width}×${video.height}")
+            appendLine("Рендерер View: ${video.width}×${video.height}")
+            appendLine("Surface: $surfaceState · $surfaceSize")
+            appendLine("Surface valid: ${video.holder.surface?.isValid == true}")
+            appendLine("Renderer resolution: $rendererResolution")
+            appendLine("Renderer first frame: " + if (rendererFirstFrameAt == 0L) "не было" else (SystemClock.elapsedRealtime() - rendererFirstFrameAt).toString() + " мс назад")
+            appendLine("View shown: ${video.isShown} · visibility=${video.visibility}")
             appendLine("Тестовая картинка: ${if (testPattern != null) "включена" else "выключена"}")
             appendLine()
             diagnosticLog.takeLast(12).forEach { appendLine(it) }
@@ -382,7 +422,10 @@ class MainActivity : Activity() {
             appendLine("Frames: $receivedFrames")
             appendLine("Last frame: $lastFrameSize")
             appendLine("Last frame age: $age")
-            appendLine("Renderer: ${video.width}x${video.height}")
+            appendLine("Renderer view: ${video.width}x${video.height}")
+            appendLine("Surface: $surfaceState · $surfaceSize · valid=${video.holder.surface?.isValid == true}")
+            appendLine("Renderer resolution: $rendererResolution")
+            appendLine("Renderer first frame age: " + if (rendererFirstFrameAt == 0L) "never" else (SystemClock.elapsedRealtime() - rendererFirstFrameAt).toString() + "ms")
             appendLine("Test pattern: ${testPattern != null}")
             diagnosticLog.forEach { appendLine(it) }
         }
@@ -410,6 +453,8 @@ class MainActivity : Activity() {
         receivedFrames = 0
         lastFrameSize = "—"
         lastFrameAt = 0
+        rendererFirstFrameAt = 0
+        rendererResolution = "—"
         activeCode = null
         connected = false
         micOn = false
