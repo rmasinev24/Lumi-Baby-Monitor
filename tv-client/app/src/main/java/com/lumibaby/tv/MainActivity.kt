@@ -4,10 +4,16 @@ import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.*
 import androidx.core.app.ActivityCompat
@@ -21,6 +27,14 @@ import org.webrtc.VideoFrame
 
 class MainActivity : Activity() {
     private lateinit var video: SurfaceViewRenderer
+    private lateinit var videoBox: FrameLayout
+    private lateinit var diagnosticsText: TextView
+    private var testPattern: View? = null
+    private var diagnosticsVisible = false
+    private val diagnosticLog = ArrayDeque<String>()
+    private var receivedFrames = 0L
+    private var lastFrameSize = "—"
+    private var lastFrameAt = 0L
     private lateinit var status: TextView
     private lateinit var codeInput: EditText
     private lateinit var connectButton: Button
@@ -76,7 +90,7 @@ class MainActivity : Activity() {
             // Keep the video surface above the black placeholder/container layer on TV.
             setZOrderMediaOverlay(true)
         }
-        val videoBox = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        videoBox = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         videoBox.addView(video, FrameLayout.LayoutParams(-1, -1))
         content.addView(videoBox, LinearLayout.LayoutParams(0, -1, 3f).apply {
             height = -1
@@ -127,8 +141,24 @@ class MainActivity : Activity() {
         controls.addView(micButton)
         controls.addView(flipButton)
         controls.addView(qualityButton)
+        val testButton = makeButton("ТЕСТ ЭКРАНА") { toggleTestPattern() }
+        val diagnosticsButton = makeButton("ДИАГНОСТИКА") { toggleDiagnostics() }
+        val copyLogButton = makeButton("КОПИРОВАТЬ ЛОГ") { copyDiagnostics() }
+        controls.addView(testButton)
+        controls.addView(diagnosticsButton)
+        controls.addView(copyLogButton)
         content.addView(controls, LinearLayout.LayoutParams(0, -1, 2f))
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 18; bottomMargin = 12 })
+        diagnosticsText = TextView(this).apply {
+            textSize = 13f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.argb(225, 8, 12, 20))
+            setPadding(16, 12, 16, 12)
+            visibility = View.GONE
+        }
+        videoBox.addView(diagnosticsText, FrameLayout.LayoutParams(-1, -1))
+        diagnosticsText.bringToFront()
 
         val footer = TextView(this).apply {
             text = "Видео и звук идут напрямую между устройствами. Сервер используется только для сопряжения."
@@ -262,11 +292,12 @@ class MainActivity : Activity() {
             track.setEnabled(true)
             video.setScalingType(org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FIT)
             val diagnosticSink = VideoSink { frame: VideoFrame ->
+                receivedFrames++
+                lastFrameSize = "${frame.buffer.width}×${frame.buffer.height}"
+                lastFrameAt = SystemClock.elapsedRealtime()
                 if (!firstFrameReported) {
                     firstFrameReported = true
-                    runOnUiThread {
-                        showStatus("Видеокадры поступают · ${frame.buffer.width}×${frame.buffer.height}")
-                    }
+                    runOnUiThread { showStatus("Видеокадры поступают · $lastFrameSize") }
                 }
                 video.onFrame(frame)
             }
@@ -278,8 +309,94 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun addDiagnostic(message: String) {
+        val line = "${System.currentTimeMillis()}  $message"
+        diagnosticLog.addLast(line)
+        while (diagnosticLog.size > 250) diagnosticLog.removeFirst()
+        if (diagnosticsVisible) refreshDiagnostics()
+    }
+
+    private fun refreshDiagnostics() {
+        val age = if (lastFrameAt == 0L) "нет" else "${SystemClock.elapsedRealtime() - lastFrameAt} мс назад"
+        diagnosticsText.text = buildString {
+            appendLine("LUMI TV DIAGNOSTICS")
+            appendLine("Состояние: ${status.text}")
+            appendLine("Видеотрек: ${if (remoteVideo != null) "получен" else "нет"}")
+            appendLine("Кадры всего: $receivedFrames")
+            appendLine("Последний кадр: $lastFrameSize")
+            appendLine("Последний кадр был: $age")
+            appendLine("Рендерер: ${video.width}×${video.height}")
+            appendLine("Тестовая картинка: ${if (testPattern != null) "включена" else "выключена"}")
+            appendLine()
+            diagnosticLog.takeLast(12).forEach { appendLine(it) }
+        }
+    }
+
+    private fun toggleDiagnostics() {
+        diagnosticsVisible = !diagnosticsVisible
+        diagnosticsText.visibility = if (diagnosticsVisible) View.VISIBLE else View.GONE
+        if (diagnosticsVisible) {
+            addDiagnostic("Панель диагностики открыта")
+            refreshDiagnostics()
+        }
+    }
+
+    private fun toggleTestPattern() {
+        if (testPattern != null) {
+            videoBox.removeView(testPattern)
+            testPattern = null
+            addDiagnostic("Тестовая картинка выключена")
+        } else {
+            val pattern = object : View(this) {
+                private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                override fun onDraw(canvas: Canvas) {
+                    super.onDraw(canvas)
+                    val colors = intArrayOf(Color.WHITE, Color.YELLOW, Color.CYAN, Color.GREEN, Color.MAGENTA, Color.RED, Color.BLUE, Color.BLACK)
+                    val barWidth = width.toFloat() / colors.size
+                    colors.forEachIndexed { index, color ->
+                        paint.color = color
+                        canvas.drawRect(index * barWidth, 0f, (index + 1) * barWidth, height.toFloat(), paint)
+                    }
+                    paint.color = Color.BLACK
+                    canvas.drawRect(width * .25f, height * .28f, width * .75f, height * .72f, paint)
+                    paint.color = Color.WHITE
+                    paint.textSize = 30f
+                    canvas.drawText("LUMI VIDEO OUTPUT TEST", 28f, height * .52f, paint)
+                }
+            }
+            testPattern = pattern
+            videoBox.addView(pattern, FrameLayout.LayoutParams(-1, -1))
+            pattern.bringToFront()
+            addDiagnostic("Тестовая цветовая таблица включена")
+        }
+        if (diagnosticsVisible) refreshDiagnostics()
+    }
+
+    private fun copyDiagnostics() {
+        addDiagnostic("Лог скопирован пользователем")
+        val age = if (lastFrameAt == 0L) "нет" else "${SystemClock.elapsedRealtime() - lastFrameAt} мс назад"
+        val report = buildString {
+            appendLine("Lumi Baby TV diagnostic report")
+            appendLine("Status: ${status.text}")
+            appendLine("Video track: ${remoteVideo != null}")
+            appendLine("Frames: $receivedFrames")
+            appendLine("Last frame: $lastFrameSize")
+            appendLine("Last frame age: $age")
+            appendLine("Renderer: ${video.width}x${video.height}")
+            appendLine("Test pattern: ${testPattern != null}")
+            diagnosticLog.forEach { appendLine(it) }
+        }
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Lumi TV diagnostics", report))
+        showStatus("Диагностика скопирована в буфер обмена")
+    }
+
     private fun showStatus(text: String) {
-        runOnUiThread { status.text = text }
+        runOnUiThread {
+            status.text = text
+            addDiagnostic(text)
+            if (diagnosticsVisible) refreshDiagnostics()
+        }
     }
 
     private fun stopSession() {
@@ -290,6 +407,9 @@ class MainActivity : Activity() {
         remoteVideoSink?.let { sink -> remoteVideo?.removeSink(sink) }
         remoteVideoSink = null
         remoteVideo = null
+        receivedFrames = 0
+        lastFrameSize = "—"
+        lastFrameAt = 0
         activeCode = null
         connected = false
         micOn = false
