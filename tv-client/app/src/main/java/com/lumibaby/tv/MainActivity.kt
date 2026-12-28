@@ -80,7 +80,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(26, 12, 0, 12)
         }
-        val hint = TextView(this).apply {
+        val instructionHint = TextView(this).apply {
             text = "Введите код с детского устройства"
             textSize = 15f
             setTextColor(Color.LTGRAY)
@@ -106,7 +106,7 @@ class MainActivity : Activity() {
         qualityButton = makeButton("КАЧЕСТВО: 720P") {
             rtc?.sendControl("quality", "medium")
         }.apply { isEnabled = false }
-        controls.addView(hint)
+        controls.addView(instructionHint)
         controls.addView(codeInput, LinearLayout.LayoutParams(-1, 58).apply { topMargin = 10 })
         controls.addView(connectButton)
         controls.addView(micButton)
