@@ -16,7 +16,7 @@ class LumiTextureRenderer(
     @Volatile private var surfaceReady = false
 
     init {
-        eglRenderer.init(sharedContext, EglBase.CONFIG_RGBA, RendererCommon.GlRectDrawer())
+        eglRenderer.init(sharedContext, EglBase.CONFIG_RGBA, GlRectDrawer())
     }
 
     fun onFrame(frame: VideoFrame) {
