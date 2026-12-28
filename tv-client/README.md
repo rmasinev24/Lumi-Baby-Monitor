@@ -20,7 +20,7 @@ The debug APK is published as the `lumi-baby-tv-debug` artifact for each success
 
 1. Install the debug APK.
 2. Open Lumi Baby TV and connect it to the child camera as usual.
-3. Press **Плавающее окно**.
+3. Press **ПЛАВАЮЩЕЕ ОКНО** with the remote's OK/Enter button. The button receives initial D-pad focus.
 4. Grant the app permission to display over other apps.
 5. Press **Плавающее окно** again.
 6. Open another TV app and check whether the live video remains visible.
