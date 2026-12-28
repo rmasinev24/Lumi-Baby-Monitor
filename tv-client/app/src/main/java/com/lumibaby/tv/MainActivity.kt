@@ -226,7 +226,7 @@ class MainActivity : Activity() {
     private fun roundedBackground(fill: Int, stroke: Int, strokeWidth: Int = 1) =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 12f
+            cornerRadius = 20f
             setColor(fill)
             setStroke(strokeWidth, stroke)
         }
@@ -234,26 +234,26 @@ class MainActivity : Activity() {
     private fun makeButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
         isAllCaps = false
-        textSize = 18f
+        textSize = 15f
         setTextColor(Color.WHITE)
         gravity = Gravity.CENTER
-        minHeight = 64
-        minimumHeight = 64
-        setPadding(12, 8, 12, 8)
+        minHeight = 52
+        minimumHeight = 52
+        setPadding(10, 6, 10, 6)
         isFocusable = true
         isFocusableInTouchMode = true
-        background = roundedBackground(Color.rgb(34, 52, 82), Color.rgb(83, 117, 166))
+        background = roundedBackground(Color.rgb(30, 45, 68), Color.rgb(58, 78, 108))
         setOnFocusChangeListener { view, focused ->
             (view as Button).apply {
-                background = if (focused) roundedBackground(Color.rgb(48, 105, 158), Color.rgb(196, 224, 255), 3)
-                    else roundedBackground(Color.rgb(34, 52, 82), Color.rgb(83, 117, 166))
+                background = if (focused) roundedBackground(Color.rgb(43, 82, 124), Color.rgb(153, 202, 255), 2)
+                    else roundedBackground(Color.rgb(30, 45, 68), Color.rgb(58, 78, 108))
                 setTextColor(Color.WHITE)
                 scaleX = if (focused) 1.025f else 1f
                 scaleY = if (focused) 1.025f else 1f
             }
         }
         setOnClickListener { action() }
-        layoutParams = LinearLayout.LayoutParams(-1, 66).apply { topMargin = 10 }
+        layoutParams = LinearLayout.LayoutParams(-1, 54).apply { topMargin = 8 }
     }
 
     private fun connect() {
