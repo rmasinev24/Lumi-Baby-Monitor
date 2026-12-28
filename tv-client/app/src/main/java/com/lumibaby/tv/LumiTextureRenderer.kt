@@ -4,6 +4,7 @@ import android.graphics.SurfaceTexture
 import android.view.TextureView
 import org.webrtc.EglBase
 import org.webrtc.EglRenderer
+import org.webrtc.GlRectDrawer
 import org.webrtc.RendererCommon
 import org.webrtc.VideoFrame
 
