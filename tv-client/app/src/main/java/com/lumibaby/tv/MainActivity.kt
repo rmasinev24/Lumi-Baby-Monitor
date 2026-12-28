@@ -16,6 +16,8 @@ import android.content.Context
 import android.os.SystemClock
 import android.view.WindowManager
 import android.view.SurfaceHolder
+import android.view.TextureView
+import android.graphics.SurfaceTexture
 import android.widget.*
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -29,6 +31,10 @@ import org.webrtc.VideoFrame
 class MainActivity : Activity() {
     private lateinit var video: SurfaceViewRenderer
     private lateinit var videoBox: FrameLayout
+    private var textureView: TextureView? = null
+    private var textureRenderer: LumiTextureRenderer? = null
+    private var renderModeIndex = 1
+    private lateinit var renderModeButton: Button
     private lateinit var diagnosticsText: TextView
     private var testPattern: View? = null
     private var diagnosticsVisible = false
@@ -146,6 +152,8 @@ class MainActivity : Activity() {
         controls.addView(micButton)
         controls.addView(flipButton)
         controls.addView(qualityButton)
+        renderModeButton = makeButton("ВЫВОД: SURFACE OVERLAY") { cycleRenderMode() }
+        controls.addView(renderModeButton)
         val testButton = makeButton("ТЕСТ ЭКРАНА") { toggleTestPattern() }
         val diagnosticsButton = makeButton("ДИАГНОСТИКА") { toggleDiagnostics() }
         val copyLogButton = makeButton("КОПИРОВАТЬ ЛОГ") { copyDiagnostics() }
@@ -334,7 +342,7 @@ class MainActivity : Activity() {
                     firstFrameReported = true
                     runOnUiThread { showStatus("Видеокадры поступают · $lastFrameSize") }
                 }
-                video.onFrame(frame)
+                renderFrame(frame)
             }
             remoteVideoSink = diagnosticSink
             track.addSink(diagnosticSink)
@@ -342,6 +350,44 @@ class MainActivity : Activity() {
         } else {
             showStatus("Ожидаем видеодорожку…")
         }
+    }
+
+    private fun renderFrame(frame: VideoFrame) {
+        if (renderModeIndex == 2) textureRenderer?.onFrame(frame) else video.onFrame(frame)
+    }
+
+    private fun cycleRenderMode() {
+        renderModeIndex = (renderModeIndex + 1) % 3
+        applyRenderMode()
+    }
+
+    private fun applyRenderMode() {
+        val labels = listOf("SURFACE", "SURFACE OVERLAY", "TEXTURE / EGL")
+        remoteVideoSink?.let { sink -> remoteVideo?.removeSink(sink) }
+        remoteVideoSink = null
+        videoBox.removeView(video)
+        textureView?.let { videoBox.removeView(it) }
+        textureRenderer?.release()
+        textureRenderer = null
+        textureView = null
+        if (renderModeIndex == 2) {
+            val tv = TextureView(this)
+            val renderer = LumiTextureRenderer(TvEgl.base.eglBaseContext) { message -> addDiagnostic(message) }
+            tv.surfaceTextureListener = renderer
+            textureView = tv
+            textureRenderer = renderer
+            videoBox.addView(tv, FrameLayout.LayoutParams(-1, -1))
+        } else {
+            video.setZOrderMediaOverlay(renderModeIndex == 1)
+            videoBox.addView(video, FrameLayout.LayoutParams(-1, -1))
+        }
+        remoteVideo?.let { track ->
+            val sink = VideoSink { frame -> renderFrame(frame) }
+            remoteVideoSink = sink
+            track.addSink(sink)
+        }
+        addDiagnostic("Режим вывода изменён: ${labels[renderModeIndex]}")
+        if (diagnosticsVisible) refreshDiagnostics()
     }
 
     private fun addDiagnostic(message: String) {
@@ -360,7 +406,8 @@ class MainActivity : Activity() {
             appendLine("Кадры всего: $receivedFrames")
             appendLine("Последний кадр: $lastFrameSize")
             appendLine("Последний кадр был: $age")
-            appendLine("Рендерер View: ${video.width}×${video.height}")
+            appendLine("Режим вывода: ${listOf("SURFACE", "SURFACE OVERLAY", "TEXTURE / EGL")[renderModeIndex]}")
+            appendLine("Рендерер View: ${if (renderModeIndex == 2) textureView?.width else video.width}×${if (renderModeIndex == 2) textureView?.height else video.height}")
             appendLine("Surface: $surfaceState · $surfaceSize")
             appendLine("Surface valid: ${video.holder.surface?.isValid == true}")
             appendLine("Renderer resolution: $rendererResolution")
@@ -422,7 +469,8 @@ class MainActivity : Activity() {
             appendLine("Frames: $receivedFrames")
             appendLine("Last frame: $lastFrameSize")
             appendLine("Last frame age: $age")
-            appendLine("Renderer view: ${video.width}x${video.height}")
+            appendLine("Render mode: ${listOf("SURFACE", "SURFACE OVERLAY", "TEXTURE / EGL")[renderModeIndex]}")
+            appendLine("Renderer view: ${if (renderModeIndex == 2) textureView?.width else video.width}x${if (renderModeIndex == 2) textureView?.height else video.height}")
             appendLine("Surface: $surfaceState · $surfaceSize · valid=${video.holder.surface?.isValid == true}")
             appendLine("Renderer resolution: $rendererResolution")
             appendLine("Renderer first frame age: " + if (rendererFirstFrameAt == 0L) "never" else (SystemClock.elapsedRealtime() - rendererFirstFrameAt).toString() + "ms")
@@ -450,6 +498,7 @@ class MainActivity : Activity() {
         remoteVideoSink?.let { sink -> remoteVideo?.removeSink(sink) }
         remoteVideoSink = null
         remoteVideo = null
+        remoteVideoSink = null
         receivedFrames = 0
         lastFrameSize = "—"
         lastFrameAt = 0
