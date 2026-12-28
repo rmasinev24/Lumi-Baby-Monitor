@@ -16,6 +16,8 @@ import org.json.JSONObject
 import org.webrtc.DataChannel
 import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoTrack
+import org.webrtc.VideoSink
+import org.webrtc.VideoFrame
 
 class MainActivity : Activity() {
     private lateinit var video: SurfaceViewRenderer
@@ -28,6 +30,8 @@ class MainActivity : Activity() {
     private var signaling: MeteredSignaling? = null
     private var rtc: NativeWebRtc? = null
     private var remoteVideo: VideoTrack? = null
+    private var remoteVideoSink: VideoSink? = null
+    private var firstFrameReported = false
     private var activeCode: String? = null
     private var micOn = false
     private var connected = false
@@ -248,13 +252,25 @@ class MainActivity : Activity() {
 
     private fun attachVideo(track: VideoTrack?) {
         if (remoteVideo === track) return
-        remoteVideo?.removeSink(video)
+        remoteVideoSink?.let { sink -> remoteVideo?.removeSink(sink) }
+        remoteVideoSink = null
         remoteVideo = track
+        firstFrameReported = false
         if (track != null) {
             track.setEnabled(true)
             video.setScalingType(org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FIT)
-            track.addSink(video)
-            showStatus("Видеодорожка подключена")
+            val diagnosticSink = VideoSink { frame: VideoFrame ->
+                if (!firstFrameReported) {
+                    firstFrameReported = true
+                    runOnUiThread {
+                        showStatus("Видеокадры поступают · ${frame.buffer.width}×${frame.buffer.height}")
+                    }
+                }
+                video.onFrame(frame)
+            }
+            remoteVideoSink = diagnosticSink
+            track.addSink(diagnosticSink)
+            showStatus("Видеодорожка получена · ждём первый кадр…")
         } else {
             showStatus("Ожидаем видеодорожку…")
         }
@@ -269,6 +285,8 @@ class MainActivity : Activity() {
         signaling = null
         rtc?.release()
         rtc = null
+        remoteVideoSink?.let { sink -> remoteVideo?.removeSink(sink) }
+        remoteVideoSink = null
         remoteVideo = null
         activeCode = null
         connected = false
