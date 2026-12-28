@@ -143,9 +143,7 @@ class MainActivity : Activity() {
             text = "Ожидаем видеопоток  ·  16:9"; textSize = 14f
             setTextColor(muted); gravity = Gravity.CENTER
         })
-        videoPlaceholder = placeholder
         videoBox.addView(placeholder, FrameLayout.LayoutParams(-1, -1))
-        videoTop.bringToFront()
         body.addView(videoBox, LinearLayout.LayoutParams(0, -1, 2.25f).apply { rightMargin = 18 })
 
         controls = LinearLayout(this).apply {
@@ -370,7 +368,6 @@ class MainActivity : Activity() {
         remoteVideoSink?.let { sink -> remoteVideo?.removeSink(sink) }
         remoteVideoSink = null
         remoteVideo = track
-        videoPlaceholder?.visibility = if (track == null) View.VISIBLE else View.GONE
         firstFrameReported = false
         if (track != null) {
             track.setEnabled(true)
