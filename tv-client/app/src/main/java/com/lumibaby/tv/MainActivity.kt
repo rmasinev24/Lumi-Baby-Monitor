@@ -70,8 +70,11 @@ class MainActivity : Activity() {
         root.addView(floatingButton, buttonParams)
         root.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         setContentView(root)
-        // Put the native Android TV action in the initial D-pad focus chain.
-        floatingButton.post { floatingButton.requestFocus() }
+        // Keep D-pad navigation inside the Lumi web interface. The floating action
+        // remains available by touch, MENU, or a long press of OK/Enter.
+        floatingButton.isFocusable = false
+        floatingButton.isFocusableInTouchMode = false
+        webView.post { webView.requestFocus(View.FOCUS_DOWN) }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 410)
         }
@@ -116,6 +119,13 @@ class MainActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val host = request.url.host ?: return true
                 return !(host == "rmasinev24.github.io" || host.endsWith(".github.io"))
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                view.isFocusable = true
+                view.isFocusableInTouchMode = true
+                view.requestFocus(View.FOCUS_DOWN)
             }
         }
 
@@ -169,9 +179,11 @@ class MainActivity : Activity() {
             return
         }
 
-        webView.evaluateJavascript(FLOATING_CSS_SCRIPT, null)
-        FloatingWindowService.launch(this, webView)
-        Toast.makeText(this, "Lumi Baby работает в плавающем окне", Toast.LENGTH_SHORT).show()
+        try {
+            FloatingWindowService.launch(this, webView)
+        } catch (error: Exception) {
+            Toast.makeText(this, "Не удалось запустить плавающее окно: ${error.message ?: "ошибка службы"}", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -192,10 +204,18 @@ class MainActivity : Activity() {
         if (::webView.isInitialized) webView.evaluateJavascript(RESTORE_CSS_SCRIPT, null)
     }
 
+    internal fun prepareFloatingView() {
+        if (::webView.isInitialized) webView.evaluateJavascript(FLOATING_CSS_SCRIPT, null)
+    }
+
+    internal fun restoreFloatingView() {
+        if (::webView.isInitialized) webView.evaluateJavascript(RESTORE_CSS_SCRIPT, null)
+    }
+
     override fun onDestroy() {
         if (WebViewHolder.activity === this) WebViewHolder.activity = null
         // Do not destroy the WebView: the foreground overlay service may own it.
-        if (!FloatingWindowService.isFloating) {
+        if (!FloatingWindowService.isFloating && !FloatingWindowService.launchPending) {
             if (::webView.isInitialized) {
                 webView.stopLoading()
                 webView.destroy()
