@@ -33,7 +33,8 @@ class MainActivity : Activity() {
     private lateinit var videoBox: FrameLayout
     private var textureView: TextureView? = null
     private var textureRenderer: LumiTextureRenderer? = null
-    private var renderModeIndex = 1
+    private var renderModeIndex = 2
+    private var videoAspectRatio = 16f / 9f
     private lateinit var renderModeButton: Button
     private lateinit var diagnosticsText: TextView
     private var testPattern: View? = null
@@ -101,7 +102,10 @@ class MainActivity : Activity() {
             // Keep the video surface above the black placeholder/container layer on TV.
             setZOrderMediaOverlay(true)
         }
-        videoBox = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        videoBox = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateTextureVideoLayout() }
+        }
         videoBox.addView(video, FrameLayout.LayoutParams(-1, -1))
         content.addView(videoBox, LinearLayout.LayoutParams(0, -1, 3f).apply {
             height = -1
@@ -353,7 +357,42 @@ class MainActivity : Activity() {
     }
 
     private fun renderFrame(frame: VideoFrame) {
-        if (renderModeIndex == 2) textureRenderer?.onFrame(frame) else video.onFrame(frame)
+        if (renderModeIndex == 2) {
+            val rotation = frame.rotation
+            val width = if (rotation == 90 || rotation == 270) frame.buffer.height else frame.buffer.width
+            val height = if (rotation == 90 || rotation == 270) frame.buffer.width else frame.buffer.height
+            if (width > 0 && height > 0) {
+                videoAspectRatio = width.toFloat() / height.toFloat()
+                runOnUiThread { updateTextureVideoLayout() }
+            }
+            textureRenderer?.onFrame(frame)
+        } else {
+            video.onFrame(frame)
+        }
+    }
+
+    /** Fit the TextureView inside the available video area without distorting the source aspect ratio. */
+    private fun updateTextureVideoLayout() {
+        val tv = textureView ?: return
+        val boxWidth = videoBox.width
+        val boxHeight = videoBox.height
+        if (boxWidth <= 0 || boxHeight <= 0 || videoAspectRatio <= 0f) return
+        val boxRatio = boxWidth.toFloat() / boxHeight.toFloat()
+        val targetWidth: Int
+        val targetHeight: Int
+        if (boxRatio > videoAspectRatio) {
+            targetHeight = boxHeight
+            targetWidth = (boxHeight * videoAspectRatio).toInt()
+        } else {
+            targetWidth = boxWidth
+            targetHeight = (boxWidth / videoAspectRatio).toInt()
+        }
+        val params = (tv.layoutParams as? FrameLayout.LayoutParams)
+            ?: FrameLayout.LayoutParams(targetWidth, targetHeight, Gravity.CENTER)
+        params.width = targetWidth.coerceAtLeast(1)
+        params.height = targetHeight.coerceAtLeast(1)
+        params.gravity = Gravity.CENTER
+        tv.layoutParams = params
     }
 
     private fun cycleRenderMode() {
@@ -376,7 +415,8 @@ class MainActivity : Activity() {
             tv.surfaceTextureListener = renderer
             textureView = tv
             textureRenderer = renderer
-            videoBox.addView(tv, FrameLayout.LayoutParams(-1, -1))
+            videoBox.addView(tv, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+            updateTextureVideoLayout()
         } else {
             video.setZOrderMediaOverlay(renderModeIndex == 1)
             videoBox.addView(video, FrameLayout.LayoutParams(-1, -1))
