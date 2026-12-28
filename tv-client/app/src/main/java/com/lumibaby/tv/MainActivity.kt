@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         val videoBox = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         videoBox.addView(video, FrameLayout.LayoutParams(-1, -1))
         content.addView(videoBox, LinearLayout.LayoutParams(0, -1, 3f).apply {
-            height = 0
+            height = -1
             weight = 3f
         })
         val controls = LinearLayout(this).apply {
@@ -173,7 +173,7 @@ class MainActivity : Activity() {
             onMessage = { message -> handleSignal(message) },
             onState = { text -> showStatus(text) },
             onReady = {
-                signal.publish(JSONObject().put("type", "parent-join").put("session", code))
+                signaling?.publish(JSONObject().put("type", "parent-join").put("session", code))
                 showStatus("Ожидаем детскую камеру…")
             }
         )
