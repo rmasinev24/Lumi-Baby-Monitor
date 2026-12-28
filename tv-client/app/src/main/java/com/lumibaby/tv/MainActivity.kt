@@ -1,7 +1,9 @@
 package com.lumibaby.tv
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -54,6 +56,9 @@ class MainActivity : Activity() {
         }
         root.addView(floatingButton, buttonParams)
         setContentView(root)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 410)
+        }
 
         if (savedInstanceState == null) {
             webView.loadUrl(LUMI_URL)
@@ -104,8 +109,7 @@ class MainActivity : Activity() {
                 if (host == "rmasinev24.github.io") {
                     runOnUiThread {
                         val allowed = request.resources.filter {
-                            it == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
-                                it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
+                            it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
                         }.toTypedArray()
                         if (allowed.isNotEmpty()) request.grant(allowed) else request.deny()
                     }
