@@ -64,14 +64,27 @@ class NativeWebRtc(
                 onRemoteDataChannel(channel)
             }
             override fun onRenegotiationNeeded() {}
+            // Unified Plan delivers remote media through onTrack. Keep onAddTrack
+            // as a compatibility fallback for WebRTC builds that still invoke it.
+            override fun onTrack(transceiver: RtpTransceiver) {
+                handleRemoteTrack(transceiver.receiver.track())
+            }
             override fun onAddTrack(receiver: RtpReceiver, streams: Array<out MediaStream>) {
-                when (val track = receiver.track()) {
-                    is VideoTrack -> onVideo(track)
-                    is AudioTrack -> track.setEnabled(true)
-                }
+                handleRemoteTrack(receiver.track())
             }
         })
         peer?.addTrack(audioTrack, listOf("lumi-tv-parent"))
+    }
+
+    private fun handleRemoteTrack(track: MediaStreamTrack?) {
+        when (track) {
+            is VideoTrack -> {
+                track.setEnabled(true)
+                onStatus("Видеодорожка получена · запускаем отображение…")
+                onVideo(track)
+            }
+            is AudioTrack -> track.setEnabled(true)
+        }
     }
 
     fun acceptOffer(sdp: String, onAnswer: (String) -> Unit) {
