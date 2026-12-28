@@ -3,22 +3,22 @@ package com.lumibaby.tv
 import android.content.Context
 import org.json.JSONObject
 import org.webrtc.*
-import java.util.concurrent.Executors
 
 /** Native WebRTC receiver/answerer. Media never passes through the signalling WebSocket. */
 class NativeWebRtc(
     context: Context,
     private val onStatus: (String) -> Unit,
     private val onVideo: (VideoTrack?) -> Unit,
-    private val onDataChannel: (DataChannel) -> Unit
+    private val onRemoteDataChannel: (DataChannel) -> Unit
 ) {
     private val egl = EglBase.create()
+    private val audioModule = JavaAudioDeviceModule.builder(context).createAudioDeviceModule()
     private val factory: PeerConnectionFactory
     private val audioSource: AudioSource
     private val audioTrack: AudioTrack
     private var peer: PeerConnection? = null
+    private var remoteDataChannel: DataChannel? = null
     private val pendingCandidates = mutableListOf<IceCandidate>()
-    private val executor = Executors.newSingleThreadExecutor()
 
     init {
         PeerConnectionFactory.initialize(
@@ -26,11 +26,11 @@ class NativeWebRtc(
                 .setEnableInternalTracer(false).createInitializationOptions()
         )
         factory = PeerConnectionFactory.builder()
+            .setAudioDeviceModule(audioModule)
             .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true))
             .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
             .createPeerConnectionFactory()
-        val constraints = MediaConstraints()
-        audioSource = factory.createAudioSource(constraints)
+        audioSource = factory.createAudioSource(MediaConstraints())
         audioTrack = factory.createAudioTrack("lumi-tv-parent-audio", audioSource).apply { setEnabled(false) }
     }
 
@@ -58,17 +58,16 @@ class NativeWebRtc(
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) {}
             override fun onAddStream(stream: MediaStream) {}
             override fun onRemoveStream(stream: MediaStream) {}
-            override fun onDataChannel(channel: DataChannel) { onDataChannel(channel) }
+            override fun onDataChannel(channel: DataChannel) {
+                remoteDataChannel = channel
+                onRemoteDataChannel(channel)
+            }
             override fun onRenegotiationNeeded() {}
             override fun onAddTrack(receiver: RtpReceiver, streams: Array<out MediaStream>) {
-                val track = receiver.track()
-                if (track is VideoTrack) onVideo(track)
-                if (track is AudioTrack) track.setEnabled(true)
-            }
-            override fun onTrack(transceiver: RtpTransceiver) {
-                val track = transceiver.receiver.track()
-                if (track is VideoTrack) onVideo(track)
-                if (track is AudioTrack) track.setEnabled(true)
+                when (val track = receiver.track()) {
+                    is VideoTrack -> onVideo(track)
+                    is AudioTrack -> track.setEnabled(true)
+                }
             }
         })
         peer?.addTrack(audioTrack, listOf("lumi-tv-parent"))
@@ -118,15 +117,15 @@ class NativeWebRtc(
     fun setParentMic(enabled: Boolean) { audioTrack.setEnabled(enabled) }
 
     fun sendControl(type: String, value: Any) {
-        val p = peer ?: return
-        val channel = p.dataChannels.firstOrNull() ?: return
-        val payload = JSONObject().put("type", type).put(
-            when (type) { "mic" -> "enabled"; "quality" -> "value"; else -> "enabled" }, value
-        ).toString().toByteArray()
+        val channel = remoteDataChannel ?: return
+        val key = if (type == "quality") "value" else "enabled"
+        val payload = JSONObject().put("type", type).put(key, value).toString().toByteArray()
         channel.send(DataChannel.Buffer(java.nio.ByteBuffer.wrap(payload), false))
     }
 
     fun closePeer() {
+        remoteDataChannel?.dispose()
+        remoteDataChannel = null
         peer?.close()
         peer?.dispose()
         peer = null
@@ -139,7 +138,7 @@ class NativeWebRtc(
         audioTrack.dispose()
         audioSource.dispose()
         factory.dispose()
+        audioModule.release()
         egl.release()
-        executor.shutdown()
     }
 }
