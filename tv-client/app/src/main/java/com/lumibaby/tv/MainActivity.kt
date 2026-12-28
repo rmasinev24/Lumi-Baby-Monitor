@@ -71,7 +71,7 @@ class MainActivity : Activity() {
         }
         val videoBox = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         videoBox.addView(video, FrameLayout.LayoutParams(-1, -1))
-        content.addView(videoBox, LinearLayout.LayoutParams(0, 0, 3f).apply {
+        content.addView(videoBox, LinearLayout.LayoutParams(0, -1, 3f).apply {
             height = 0
             weight = 3f
         })
@@ -122,7 +122,7 @@ class MainActivity : Activity() {
         }
         root.addView(footer)
         setContentView(root)
-        video.init(EglBaseHolder.context(this), null)
+        video.init(TvEgl.base.eglBaseContext, null)
         connectButton.requestFocus()
     }
 
@@ -171,14 +171,16 @@ class MainActivity : Activity() {
         }
         val signal = MeteredSignaling(
             onMessage = { message -> handleSignal(message) },
-            onState = { text -> showStatus(text) }
+            onState = { text -> showStatus(text) },
+            onReady = {
+                signal.publish(JSONObject().put("type", "parent-join").put("session", code))
+                showStatus("Ожидаем детскую камеру…")
+            }
         )
         signaling = signal
         connectButton.isEnabled = false
         signal.connect(code)
-        // The PWA expects this message after subscribing to the same room.
-        signal.publish(JSONObject().put("type", "parent-join").put("session", code))
-        showStatus("Ожидаем детскую камеру…")
+        showStatus("Ожидаем подключения к серверу…")
     }
 
     private fun handleSignal(message: JSONObject) {
