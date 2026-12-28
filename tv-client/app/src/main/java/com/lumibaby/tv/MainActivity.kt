@@ -60,6 +60,23 @@ class MainActivity : Activity() {
         }
     }
 
+    internal fun attachWebView(view: WebView) {
+        (view.parent as? android.view.ViewGroup)?.removeView(view)
+        if (root.indexOfChild(view) < 0) {
+            root.addView(
+                view,
+                0,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        webView = view
+        WebViewHolder.webView = view
+        WebViewHolder.activity = this
+    }
+
     private fun configureWebView() {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
