@@ -11,7 +11,7 @@ class NativeWebRtc(
     private val onVideo: (VideoTrack?) -> Unit,
     private val onRemoteDataChannel: (DataChannel) -> Unit
 ) {
-    private val egl = EglBase.create()
+    private val egl = TvEgl.base
     private val audioModule = JavaAudioDeviceModule.builder(context).createAudioDeviceModule()
     private val factory: PeerConnectionFactory
     private val audioSource: AudioSource
@@ -139,6 +139,7 @@ class NativeWebRtc(
         audioSource.dispose()
         factory.dispose()
         audioModule.release()
-        egl.release()
     }
 }
+
+object TvEgl { val base: EglBase by lazy { EglBase.create() } }
