@@ -283,11 +283,7 @@ class MainActivity : Activity() {
                 clipChildren = false
                 clipToPadding = false
             }
-            cell.addView(TextView(this).apply {
-                text = item.first; textSize = 25f; gravity = Gravity.CENTER
-                setTextColor(Color.rgb(216, 220, 239))
-                background = roundedBackground(panel2, Color.rgb(55, 64, 85))
-            }, LinearLayout.LayoutParams(54, 54).apply { rightMargin = 10 })
+            cell.addView(FeatureIconView(this, item.first, false), LinearLayout.LayoutParams(54, 54).apply { rightMargin = 10 })
             val labels = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -392,7 +388,7 @@ class MainActivity : Activity() {
                 if (selected) 2 else 1
             )
         }
-        tile.addView(FeatureIconView(this, glyph, selected), LinearLayout.LayoutParams(56, 52))
+        tile.addView(FeatureIconView(this, glyph, selected), LinearLayout.LayoutParams(64, 64))
         tile.addView(TextView(this).apply {
             text = title
             textSize = 15f
@@ -922,6 +918,15 @@ class MainActivity : Activity() {
             codeInput.requestFocus()
         }
         dialog.show()
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.apply {
+            setTextColor(Color.rgb(190, 173, 255))
+            textSize = 14f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        }
+        dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.apply {
+            setTextColor(Color.rgb(190, 198, 218))
+            textSize = 14f
+        }
     }
 
     private class FeatureIconView(
