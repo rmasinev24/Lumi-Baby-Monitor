@@ -525,6 +525,8 @@ class MainActivity : Activity() {
         signaling = signal
         connectButton.isEnabled = false
         signal.connect(code)
+        BackgroundSessionService.start(this)
+        addDiagnostic("Foreground session service started")
         showStatus("Ожидаем подключения к серверу…")
     }
 
@@ -1031,6 +1033,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopSession() {
+        BackgroundSessionService.stop(this)
         signaling?.close()
         signaling = null
         rtc?.release()
