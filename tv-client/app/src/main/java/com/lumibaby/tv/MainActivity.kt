@@ -127,7 +127,7 @@ class MainActivity : Activity() {
             text = "●"; textSize = 17f; setTextColor(Color.rgb(55, 224, 132))
         })
         status = TextView(this).apply {
-            text = " Онлайн"; textSize = 14f; setTextColor(muted)
+            text = " Ожидание"; textSize = 14f; setTextColor(muted)
         }
         header.addView(status)
         root.addView(header, LinearLayout.LayoutParams(-1, 66))
@@ -787,11 +787,12 @@ class MainActivity : Activity() {
         showStatus("Диагностика скопирована в буфер обмена")
     }
 
-    private fun showStatus(text: String) {
+    private fun showStatus(message: String) {
         runOnUiThread {
-            status.text = text
-            addDiagnostic(text)
+            status.text = if (connected) " Онлайн" else " Ожидание"
+            addDiagnostic(message)
             if (diagnosticsVisible) refreshDiagnostics()
+            if (message.isNotBlank()) Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
         }
     }
 
