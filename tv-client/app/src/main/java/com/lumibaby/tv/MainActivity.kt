@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
@@ -118,11 +119,11 @@ class MainActivity : Activity() {
             text = " Baby Monitor"; textSize = 19f; setTextColor(muted)
         })
         header.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
-        val pairButton = makeNavButton("⌁", "Подключить") { showPairingDialog() }
+        val pairButton = makeNavButton("pair", "Подключить") { showPairingDialog() }
         header.addView(pairButton, LinearLayout.LayoutParams(-2, 48).apply { rightMargin = 8 })
-        val tabs = listOf("▣  Монитор", "◷  События", "▥  Аналитика", "⚙  Настройки")
-        tabs.forEachIndexed { index, label ->
-            val tab = makeNavButton("", label.trim()) { if (index == 0) showStatus("Монитор") else showStatus("Раздел пока недоступен") }
+        val tabs = listOf("monitor" to "Монитор", "events" to "События", "analytics" to "Аналитика", "settings" to "Настройки")
+        tabs.forEachIndexed { index, item ->
+            val tab = makeNavButton(item.first, item.second) { if (index == 0) showStatus("Монитор") else showStatus("Раздел пока недоступен") }
             header.addView(tab, LinearLayout.LayoutParams(-2, 48).apply { rightMargin = 4 })
         }
         header.addView(Space(this), LinearLayout.LayoutParams(0, 1, .2f))
@@ -187,9 +188,9 @@ class MainActivity : Activity() {
             text = "1080p  ·  25 fps"; textSize = 13f; setTextColor(muted)
         })
         videoTop.addView(videoTitleBlock, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 9 })
-        videoTop.addView(makeOverlayButton("⛶") { toggleVideoFullscreen() },
+        videoTop.addView(makeOverlayButton("fullscreen") { toggleVideoFullscreen() },
             LinearLayout.LayoutParams(44, 44).apply { rightMargin = 7 })
-        videoTop.addView(makeOverlayButton("↗") { enterLumiPip() },
+        videoTop.addView(makeOverlayButton("pip") { enterLumiPip() },
             LinearLayout.LayoutParams(44, 44))
         videoBox.addView(videoTop, FrameLayout.LayoutParams(-1, 66, Gravity.TOP))
 
@@ -198,12 +199,12 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(16, 0, 16, 12)
         }
-        videoBottom.addView(makeOverlayButton("Ⅱ") {
+        videoBottom.addView(makeOverlayButton("pause") {
             val enabled = remoteVideo?.enabled() == true
             remoteVideo?.setEnabled(!enabled)
             showStatus(if (enabled) "Видео приостановлено" else "Видео воспроизводится")
         }, LinearLayout.LayoutParams(48, 48).apply { rightMargin = 8 })
-        videoBottom.addView(makeOverlayButton("◖))") {
+        videoBottom.addView(makeOverlayButton("volume") {
             Toast.makeText(this, "Громкость регулируется телевизором", Toast.LENGTH_SHORT).show()
         }, LinearLayout.LayoutParams(48, 48).apply { rightMargin = 12 })
         videoBottom.addView(TextView(this).apply {
@@ -271,10 +272,10 @@ class MainActivity : Activity() {
             background = roundedBackground(panel, Color.rgb(57, 65, 85), 2)
         }
         val statusItems = listOf(
-            Triple("∿", "Звук", "Камера"),
-            Triple("⌁", "Движение", "Нет данных"),
-            Triple("▤", "Сон", "Нет данных"),
-            Triple("▣", "Устройство", "Ожидание подключения")
+            Triple("soundwave", "Звук", "Камера"),
+            Triple("motion", "Движение", "Нет данных"),
+            Triple("sleep", "Сон", "Нет данных"),
+            Triple("device", "Устройство", "Ожидание подключения")
         )
         statusItems.forEachIndexed { index, item ->
             val cell = LinearLayout(this).apply {
@@ -880,10 +881,10 @@ class MainActivity : Activity() {
             setPadding(0, 8, 0, 18)
         })
         codeInput = EditText(this).apply {
-            hint = "8-СИМВОЛЬНЫЙ КОД"
+            hint = "Введите код с телефона"
             setSingleLine(true)
             textSize = 20f
-            letterSpacing = .16f
+            letterSpacing = .06f
             gravity = Gravity.CENTER
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
             setTextColor(Color.WHITE)
