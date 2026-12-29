@@ -830,7 +830,7 @@ class MainActivity : Activity() {
         if (::video.isInitialized) video.release()
         super.onDestroy()
     }
-}    private fun makeNavButton(icon: String, label: String, action: () -> Unit): TextView =
+    private fun makeNavButton(icon: String, label: String, action: () -> Unit): TextView =
         TextView(this).apply {
             text = if (icon.isBlank()) label else "$icon  $label"
             textSize = 14f
@@ -908,7 +908,8 @@ class MainActivity : Activity() {
             codeInput.requestFocus()
         }
         dialog.show()
-    
+    }
+
     private class FeatureIconView(
         context: Context,
         private val iconName: String,
