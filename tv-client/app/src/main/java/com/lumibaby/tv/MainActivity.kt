@@ -885,7 +885,8 @@ class MainActivity : Activity() {
                 when (event.action) {
                     android.view.MotionEvent.ACTION_DOWN -> {
                         downX = event.rawX; downY = event.rawY
-                        initialX = params.x; initialY = params.y
+                        initialX = if ((params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.RIGHT) display.widthPixels - pipWidth - params.x else params.x
+                        initialY = if ((params.gravity and Gravity.VERTICAL_GRAVITY_MASK) == Gravity.BOTTOM) display.heightPixels - pipHeight - params.y else params.y
                         true
                     }
                     android.view.MotionEvent.ACTION_MOVE -> {
