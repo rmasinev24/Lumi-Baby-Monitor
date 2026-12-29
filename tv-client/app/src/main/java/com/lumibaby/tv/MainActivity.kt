@@ -107,11 +107,7 @@ class MainActivity : Activity() {
             clipChildren = false
             clipToPadding = false
         }
-        header.addView(TextView(this).apply {
-            text = "☾"; textSize = 29f; gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = roundedBackground(Color.rgb(59, 52, 94), Color.rgb(100, 87, 155), 2)
-        }, LinearLayout.LayoutParams(52, 52).apply { rightMargin = 12 })
+        header.addView(FeatureIconView(this, "brand", true), LinearLayout.LayoutParams(52, 52).apply { rightMargin = 12 })
         header.addView(TextView(this).apply {
             text = "Lumi"; textSize = 21f; setTextColor(Color.WHITE)
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -367,14 +363,12 @@ class MainActivity : Activity() {
         diagnosticsText.bringToFront()
     }
 
-    private fun makeOverlayButton(label: String, action: () -> Unit): TextView =
-        TextView(this).apply {
-            text = label
-            textSize = 21f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+    private fun makeOverlayButton(icon: String, action: () -> Unit): View =
+        FrameLayout(this).apply {
             isFocusable = true
+            isClickable = true
             background = roundedBackground(Color.argb(170, 37, 43, 60), Color.argb(110, 125, 137, 164))
+            addView(FeatureIconView(context, icon, false), FrameLayout.LayoutParams(-1, -1))
             setOnFocusChangeListener { view, focused ->
                 view.background = roundedBackground(
                     if (focused) Color.rgb(75, 64, 117) else Color.argb(170, 37, 43, 60),
@@ -843,16 +837,23 @@ class MainActivity : Activity() {
         if (::video.isInitialized) video.release()
         super.onDestroy()
     }
-    private fun makeNavButton(icon: String, label: String, action: () -> Unit): TextView =
-        TextView(this).apply {
-            text = if (icon.isBlank()) label else "$icon  $label"
-            textSize = 14f
+    private fun makeNavButton(icon: String, label: String, action: () -> Unit): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(226, 230, 245))
-            setPadding(16, 10, 16, 10)
+            setPadding(12, 0, 12, 0)
             isFocusable = true
             isClickable = true
             background = roundedBackground(Color.rgb(29, 34, 50), Color.rgb(55, 63, 84))
+            addView(FeatureIconView(context, icon, false), LinearLayout.LayoutParams(24, 24).apply { rightMargin = 7 })
+            addView(TextView(context).apply {
+                text = label
+                textSize = 14f
+                includeFontPadding = false
+                gravity = Gravity.CENTER_VERTICAL
+                setTextColor(Color.rgb(226, 230, 245))
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            }, LinearLayout.LayoutParams(-2, -1))
             setOnFocusChangeListener { view, focused ->
                 view.background = roundedBackground(
                     if (focused) Color.rgb(69, 58, 112) else Color.rgb(29, 34, 50),
