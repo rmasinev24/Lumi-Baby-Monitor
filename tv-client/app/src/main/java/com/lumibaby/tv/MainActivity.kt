@@ -918,6 +918,8 @@ class MainActivity : Activity() {
             codeInput.requestFocus()
         }
         dialog.show()
+        dialog.window?.setBackgroundDrawable(roundedBackground(Color.rgb(23, 29, 45), Color.rgb(92, 82, 139), 2))
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.62f).toInt().coerceAtLeast(560), -2)
         dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.apply {
             setTextColor(Color.rgb(190, 173, 255))
             textSize = 14f
