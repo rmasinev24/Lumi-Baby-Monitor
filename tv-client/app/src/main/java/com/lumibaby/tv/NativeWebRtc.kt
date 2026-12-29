@@ -29,7 +29,7 @@ class NativeWebRtc(
         factory = PeerConnectionFactory.builder()
             .setAudioDeviceModule(audioModule)
             .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true))
-            .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
+            .setVideoDecoderFactory(SoftwareVideoDecoderFactory())
             .createPeerConnectionFactory()
         audioSource = factory.createAudioSource(MediaConstraints())
         audioTrack = factory.createAudioTrack("lumi-tv-parent-audio", audioSource).apply { setEnabled(false) }
