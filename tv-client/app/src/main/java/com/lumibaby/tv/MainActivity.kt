@@ -384,18 +384,14 @@ class MainActivity : Activity() {
                 if (selected) 2 else 1
             )
         }
-        tile.addView(TextView(this).apply {
-            text = glyph
-            textSize = 29f
-            gravity = Gravity.CENTER
-            setTextColor(if (selected) Color.rgb(225, 216, 255) else Color.rgb(216, 221, 239))
-        }, LinearLayout.LayoutParams(-1, 46))
+        tile.addView(FeatureIconView(this, glyph, selected), LinearLayout.LayoutParams(56, 52))
         tile.addView(TextView(this).apply {
             text = title
-            textSize = 14f
+            textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setPadding(2, 3, 2, 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(2, 5, 2, 0)
         }, LinearLayout.LayoutParams(-1, -2))
         tile.setOnFocusChangeListener { view, focused ->
             view.background = roundedBackground(
