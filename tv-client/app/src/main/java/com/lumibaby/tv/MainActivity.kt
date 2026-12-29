@@ -127,7 +127,7 @@ class MainActivity : Activity() {
                 when (index) {
                     0 -> showStatus("Монитор")
                     2 -> showLogsScreen()
-                    3 -> showOverlayPermissionHelp()
+                    3 -> showPipSettings()
                     else -> showStatus("Раздел пока недоступен")
                 }
             }
@@ -778,143 +778,66 @@ class MainActivity : Activity() {
 
 
     private fun enterFloatingWindow() {
-        if (remoteVideo == null || textureView == null || renderModeIndex != 2) {
-            showStatus("Для плавающего окна подключите камеру и используйте TEXTURE / EGL.")
-            addDiagnostic("Floating window unavailable: video track or TextureView missing")
-            return
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            showStatus("Плавающее окно требует Android 8 или новее.")
-            return
-        }
-        if (!Settings.canDrawOverlays(this)) {
-            addDiagnostic("Overlay permission: not granted")
-            showStatus("Разрешите Lumi Baby отображение поверх других приложений.")
-            try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
-            catch (error: Exception) { addDiagnostic("Overlay settings error: ${error.javaClass.simpleName}: ${error.message}") }
-            return
-        }
+        if (remoteVideo == null || textureView == null || renderModeIndex != 2) { showStatus("Для плавающего окна подключите камеру и используйте TEXTURE / EGL."); return }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) { showStatus("Плавающее окно требует Android 8 или новее."); return }
+        if (!Settings.canDrawOverlays(this)) { showStatus("Разрешите Lumi Baby отображение поверх других приложений."); showOverlayPermissionHelp(); return }
         if (floatingWindow != null) { showStatus("Плавающее окно уже открыто."); return }
         try {
             val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
             val tv = textureView ?: return
             (tv.parent as? android.view.ViewGroup)?.removeView(tv)
             val prefs = getSharedPreferences("lumi_pip", Context.MODE_PRIVATE)
-            val display = resources.displayMetrics
-            val minWidth = (display.widthPixels * .20f).toInt().coerceAtLeast(280)
-            val maxWidth = (display.widthPixels * .58f).toInt().coerceAtMost(900)
-            var pipWidth = prefs.getInt("width", (display.widthPixels * .34f).toInt().coerceIn(minWidth, maxWidth)).coerceIn(minWidth, maxWidth)
-            val barHeight = 48
-            var pipHeight = (pipWidth / videoAspectRatio.coerceAtLeast(1f)).toInt() + barHeight
-            val root = FrameLayout(this).apply {
-                setBackground(roundedBackground(Color.rgb(10, 14, 24), Color.rgb(174, 145, 255), 2))
-                clipToOutline = true
+            val dm = resources.displayMetrics
+            val minWidth = (dm.widthPixels * .16f).toInt().coerceAtLeast(220)
+            val maxWidth = (dm.widthPixels * .62f).toInt().coerceAtMost(1100)
+            val width = prefs.getInt("width", (dm.widthPixels * .32f).toInt()).coerceIn(minWidth, maxWidth)
+            val ratio = videoAspectRatio.takeIf { it > .1f } ?: (16f / 9f)
+            val root = FrameLayout(this).apply { setBackground(roundedBackground(Color.BLACK, Color.rgb(174, 145, 255), 1)); clipToOutline = true }
+            root.addView(tv, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+            val params = WindowManager.LayoutParams(width, (width / ratio).toInt().coerceAtLeast(120), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, android.graphics.PixelFormat.TRANSLUCENT).apply {
+                gravity = prefs.getInt("gravity", Gravity.TOP or Gravity.RIGHT); x = prefs.getInt("x", 24); y = prefs.getInt("y", 70)
             }
-            val miniVideo = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-            miniVideo.addView(tv, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-            root.addView(miniVideo, FrameLayout.LayoutParams(-1, -1))
-            val bar = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(8, 3, 8, 3)
-                setBackgroundColor(Color.argb(235, 18, 22, 36))
-            }
-            val dragHandle = TextView(this).apply {
-                text = "⠿  LUMI"
-                textSize = 12f
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER_VERTICAL
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                contentDescription = "Переместить окно Lumi"
-            }
-            bar.addView(dragHandle, LinearLayout.LayoutParams(0, 42, 1f))
-            fun smallButton(label: String, description: String, action: () -> Unit): TextView =
-                TextView(this).apply {
-                    text = label; textSize = 16f; gravity = Gravity.CENTER
-                    setTextColor(Color.WHITE); isClickable = true; isFocusable = false
-                    contentDescription = description
-                    background = roundedBackground(Color.rgb(48, 55, 76), Color.rgb(82, 91, 119))
-                    setOnClickListener { action() }
-                }
-            lateinit var params: WindowManager.LayoutParams
-            fun applySize(delta: Float) {
-                pipWidth = (pipWidth * delta).toInt().coerceIn(minWidth, maxWidth)
-                pipHeight = (pipWidth / videoAspectRatio.coerceAtLeast(1f)).toInt() + barHeight
-                params.width = pipWidth; params.height = pipHeight
-                runCatching { wm.updateViewLayout(root, params) }
-                prefs.edit().putInt("width", pipWidth).apply()
-                addDiagnostic("PiP size changed: ${pipWidth}x${pipHeight}")
-            }
-            fun place(gravityValue: Int) {
-                params.gravity = gravityValue
-                val left = gravityValue and Gravity.HORIZONTAL_GRAVITY_MASK
-                val top = gravityValue and Gravity.VERTICAL_GRAVITY_MASK
-                params.x = if (left == Gravity.RIGHT) 24 else 24
-                params.y = 70
-                runCatching { wm.updateViewLayout(root, params) }
-                prefs.edit().putInt("gravity", gravityValue).putInt("x", params.x).putInt("y", params.y).apply()
-                addDiagnostic("PiP position changed: gravity=$gravityValue")
-            }
-            bar.addView(smallButton("↖", "В левый верхний угол") { place(Gravity.TOP or Gravity.LEFT) },
-                LinearLayout.LayoutParams(38, 38).apply { rightMargin = 4 })
-            bar.addView(smallButton("↗", "В правый верхний угол") { place(Gravity.TOP or Gravity.RIGHT) },
-                LinearLayout.LayoutParams(38, 38).apply { rightMargin = 4 })
-            bar.addView(smallButton("−", "Уменьшить окно") { applySize(.85f) },
-                LinearLayout.LayoutParams(38, 38).apply { rightMargin = 4 })
-            bar.addView(smallButton("+", "Увеличить окно") { applySize(1.18f) },
-                LinearLayout.LayoutParams(38, 38).apply { rightMargin = 4 })
-            bar.addView(smallButton("↙", "В левый нижний угол") { place(Gravity.BOTTOM or Gravity.LEFT) },
-                LinearLayout.LayoutParams(38, 38).apply { rightMargin = 4 })
-            bar.addView(smallButton("↘", "В правый нижний угол") { place(Gravity.BOTTOM or Gravity.RIGHT) },
-                LinearLayout.LayoutParams(38, 38).apply { rightMargin = 4 })
-            bar.addView(smallButton("×", "Закрыть PiP") { closeFloatingWindow(restoreVideo = true) },
-                LinearLayout.LayoutParams(38, 38))
-            root.addView(bar, FrameLayout.LayoutParams(-1, barHeight, Gravity.TOP))
-            params = WindowManager.LayoutParams(
-                pipWidth, pipHeight,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-                android.graphics.PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = prefs.getInt("gravity", Gravity.TOP or Gravity.RIGHT)
-                x = prefs.getInt("x", 24)
-                y = prefs.getInt("y", 70)
-            }
-            var downX = 0f; var downY = 0f; var initialX = 0; var initialY = 0
-            dragHandle.setOnTouchListener { _, event ->
-                when (event.action) {
-                    android.view.MotionEvent.ACTION_DOWN -> {
-                        downX = event.rawX; downY = event.rawY
-                        initialX = if ((params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.RIGHT) display.widthPixels - pipWidth - params.x else params.x
-                        initialY = if ((params.gravity and Gravity.VERTICAL_GRAVITY_MASK) == Gravity.BOTTOM) display.heightPixels - pipHeight - params.y else params.y
-                        true
-                    }
-                    android.view.MotionEvent.ACTION_MOVE -> {
-                        val dx = (event.rawX - downX).toInt()
-                        val dy = (event.rawY - downY).toInt()
-                        params.gravity = Gravity.TOP or Gravity.LEFT
-                        params.x = (initialX + dx).coerceIn(0, (display.widthPixels - pipWidth).coerceAtLeast(0))
-                        params.y = (initialY + dy).coerceIn(0, (display.heightPixels - pipHeight).coerceAtLeast(0))
-                        runCatching { wm.updateViewLayout(root, params) }
-                        true
-                    }
-                    android.view.MotionEvent.ACTION_UP -> {
-                        prefs.edit().putInt("gravity", params.gravity).putInt("x", params.x).putInt("y", params.y).apply()
-                        true
-                    }
-                    else -> true
-                }
-            }
-            wm.addView(root, params)
-            floatingWindowManager = wm
-            floatingWindow = root
-            addDiagnostic("Interactive floating window shown · ${pipWidth}x${pipHeight}")
+            wm.addView(root, params); floatingWindowManager = wm; floatingWindow = root
+            addDiagnostic("Clean adaptive floating video shown · ${params.width}x${params.height} · aspect=$ratio")
             showStatus("Плавающее окно Lumi открыто.")
         } catch (error: Exception) {
             addDiagnostic("Floating window error: ${error.javaClass.simpleName}: ${error.message}")
-            showStatus("Не удалось открыть плавающее окно: ${error.message ?: "ошибка"}")
-            restoreTextureToVideoBox()
+            showStatus("Не удалось открыть плавающее окно: ${error.message ?: "ошибка"}"); restoreTextureToVideoBox()
         }
+    }
+
+    private fun showPipSettings() {
+        val prefs = getSharedPreferences("lumi_pip", Context.MODE_PRIVATE)
+        val dm = resources.displayMetrics; val screenW = dm.widthPixels
+        val minWidth = (screenW * .16f).toInt().coerceAtLeast(220); val maxWidth = (screenW * .62f).toInt().coerceAtMost(1100)
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 12, 24, 8) }
+        fun heading(value: String) { panel.addView(TextView(this).apply { text = value; textSize = 14f; setTextColor(Color.rgb(190,174,255)); typeface = android.graphics.Typeface.DEFAULT_BOLD; setPadding(0,10,0,4) }) }
+        fun action(label: String, onClick: () -> Unit) { panel.addView(makeButton(label, onClick), LinearLayout.LayoutParams(-1, 46).apply { bottomMargin = 5 }) }
+        heading("РАСПОЛОЖЕНИЕ")
+        listOf("Слева сверху" to (Gravity.TOP or Gravity.LEFT), "Справа сверху" to (Gravity.TOP or Gravity.RIGHT), "Слева снизу" to (Gravity.BOTTOM or Gravity.LEFT), "Справа снизу" to (Gravity.BOTTOM or Gravity.RIGHT)).forEach { (label, gravity) -> action(label) { prefs.edit().putInt("gravity", gravity).putInt("x", 24).putInt("y", 70).apply(); applyPipSettingsIfOpen() } }
+        heading("РАЗМЕР")
+        listOf("Компактный · 22%" to .22f, "Средний · 32%" to .32f, "Крупный · 44%" to .44f).forEach { (label, fraction) -> action(label) { prefs.edit().putInt("width", (screenW * fraction).toInt().coerceIn(minWidth,maxWidth)).apply(); applyPipSettingsIfOpen() } }
+        heading("РУЧНАЯ НАСТРОЙКА ШИРИНЫ")
+        val widthLabel = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f }; panel.addView(widthLabel)
+        val widthSeek = SeekBar(this).apply { max = 100; progress = ((prefs.getInt("width",(screenW*.32f).toInt()).coerceIn(minWidth,maxWidth)-minWidth)*100/(maxWidth-minWidth).coerceAtLeast(1)) }; panel.addView(widthSeek)
+        fun setWidth(progress: Int) { val w = minWidth + (maxWidth-minWidth)*progress/100; val ratio = videoAspectRatio.takeIf { it > .1f } ?: (16f/9f); widthLabel.text = "$w × ${(w/ratio).toInt()} px"; prefs.edit().putInt("width",w).apply(); applyPipSettingsIfOpen() }
+        widthSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { setWidth(progress) }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) {} }); setWidth(widthSeek.progress)
+        heading("РУЧНОЙ ОТСТУП ОТ ВЫБРАННОГО УГЛА")
+        val offsetLabel = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f }; panel.addView(offsetLabel)
+        val offsetSeek = SeekBar(this).apply { max = 180; progress = prefs.getInt("x",24).coerceIn(0,180) }; panel.addView(offsetSeek)
+        offsetSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { offsetLabel.text = "$progress px"; prefs.edit().putInt("x",progress).putInt("y",progress+46).apply(); applyPipSettingsIfOpen() }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) {} }); offsetLabel.text = "${offsetSeek.progress} px"
+        android.app.AlertDialog.Builder(this).setTitle("Настройки PiP Lumi").setView(panel).setNegativeButton("Закрыть",null).show()
+    }
+
+    private fun applyPipSettingsIfOpen() {
+        val root = floatingWindow ?: return; val wm = floatingWindowManager ?: return
+        val params = root.layoutParams as? WindowManager.LayoutParams ?: return
+        val prefs = getSharedPreferences("lumi_pip", Context.MODE_PRIVATE); val dm = resources.displayMetrics
+        val minWidth = (dm.widthPixels*.16f).toInt().coerceAtLeast(220); val maxWidth = (dm.widthPixels*.62f).toInt().coerceAtMost(1100)
+        params.width = prefs.getInt("width",(dm.widthPixels*.32f).toInt()).coerceIn(minWidth,maxWidth)
+        val ratio = videoAspectRatio.takeIf { it > .1f } ?: (16f/9f); params.height = (params.width/ratio).toInt().coerceAtLeast(120)
+        params.gravity = prefs.getInt("gravity",Gravity.TOP or Gravity.RIGHT); params.x = prefs.getInt("x",24); params.y = prefs.getInt("y",70)
+        runCatching { wm.updateViewLayout(root,params) }
     }
 
     private fun restoreTextureToVideoBox() {
