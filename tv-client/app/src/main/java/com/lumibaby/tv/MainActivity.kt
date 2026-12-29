@@ -18,6 +18,9 @@ import android.view.View
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.os.SystemClock
 import android.view.WindowManager
 import android.view.SurfaceHolder
@@ -84,6 +87,8 @@ class MainActivity : Activity() {
     private lateinit var bottomStatusBar: LinearLayout
     private var isVideoFullscreen = false
     private var remoteCameraAudioOn = true
+    private var floatingWindow: View? = null
+    private var floatingWindowManager: WindowManager? = null
 
     private fun buildInterface() {
         val bg = Color.rgb(12, 15, 25)
@@ -683,12 +688,13 @@ class MainActivity : Activity() {
         addDiagnostic("PiP capability: TV=${isTvDevice()}, systemFeature=${hasPipSystemFeature()}, API=${Build.VERSION.SDK_INT}, supported=${supportsTvPip()}")
         if (!supportsTvPip()) {
             val reason = if (isTvDevice() && Build.VERSION.SDK_INT < 34) {
-                "На Android TV системный PiP поддерживается начиная с Android 14. На Hartens с Android 9 он недоступен."
+                "На этом Android TV системный PiP недоступен. Пробуем плавающее окно Lumi."
             } else {
-                "Прошивка телевизора не объявляет системную функцию Picture-in-Picture."
+                "Системный PiP недоступен. Пробуем плавающее окно Lumi."
             }
             addDiagnostic("PiP unavailable: $reason")
             showStatus(reason)
+            enterFloatingWindow()
             return
         }
         if (remoteVideo == null || textureView == null) {
@@ -767,6 +773,118 @@ class MainActivity : Activity() {
     }
 
 
+
+    private fun enterFloatingWindow() {
+        if (remoteVideo == null || textureView == null || renderModeIndex != 2) {
+            showStatus("Для плавающего окна подключите камеру и используйте TEXTURE / EGL.")
+            addDiagnostic("Floating window unavailable: video track or TextureView missing")
+            return
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            showStatus("Плавающее окно требует Android 8 или новее.")
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            addDiagnostic("Overlay permission: not granted")
+            showStatus("Разрешите Lumi Baby отображение поверх других приложений.")
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            } catch (error: Exception) {
+                addDiagnostic("Overlay settings error: ${error.javaClass.simpleName}: ${error.message}")
+                showStatus("Настройки разрешений недоступны на этой прошивке.")
+            }
+            return
+        }
+        if (floatingWindow != null) {
+            showStatus("Плавающее окно уже открыто.")
+            return
+        }
+        try {
+            val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val tv = textureView ?: return
+            (tv.parent as? android.view.ViewGroup)?.removeView(tv)
+            val root = FrameLayout(this).apply {
+                setBackground(roundedBackground(Color.rgb(10, 14, 24), Color.rgb(174, 145, 255), 2))
+                clipToOutline = true
+                isFocusable = true
+            }
+            val miniVideo = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+            miniVideo.addView(tv, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+            root.addView(miniVideo, FrameLayout.LayoutParams(-1, -1))
+            val bar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(10, 6, 10, 6)
+                setBackgroundColor(Color.argb(220, 18, 22, 36))
+            }
+            bar.addView(TextView(this).apply {
+                text = "LUMI  ·  LIVE"
+                textSize = 12f
+                setTextColor(Color.WHITE)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }, LinearLayout.LayoutParams(0, 40, 1f))
+            val returnButton = Button(this).apply {
+                text = "ОТКРЫТЬ"
+                textSize = 11f
+                setOnClickListener {
+                    closeFloatingWindow(restoreVideo = true)
+                    val launch = packageManager.getLaunchIntentForPackage(packageName)
+                    launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    if (launch != null) startActivity(launch)
+                }
+            }
+            bar.addView(returnButton, LinearLayout.LayoutParams(-2, 40))
+            val closeButton = Button(this).apply {
+                text = "×"
+                textSize = 20f
+                setOnClickListener { closeFloatingWindow(restoreVideo = true) }
+            }
+            bar.addView(closeButton, LinearLayout.LayoutParams(52, 40))
+            root.addView(bar, FrameLayout.LayoutParams(-1, 52, Gravity.TOP))
+            val width = (resources.displayMetrics.widthPixels * 0.34f).toInt().coerceIn(420, 680)
+            val height = (width / videoAspectRatio.coerceAtLeast(1f)).toInt() + 52
+            val params = WindowManager.LayoutParams(
+                width, height,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                android.graphics.PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.END
+                x = 28
+                y = 90
+            }
+            wm.addView(root, params)
+            floatingWindowManager = wm
+            floatingWindow = root
+            addDiagnostic("Floating window shown · ${width}x${height} · overlay permission=true")
+            showStatus("Плавающее окно Lumi открыто.")
+        } catch (error: Exception) {
+            addDiagnostic("Floating window error: ${error.javaClass.simpleName}: ${error.message}")
+            showStatus("Не удалось открыть плавающее окно: ${error.message ?: "ошибка"}")
+            restoreTextureToVideoBox()
+        }
+    }
+
+    private fun restoreTextureToVideoBox() {
+        val tv = textureView ?: return
+        (tv.parent as? android.view.ViewGroup)?.removeView(tv)
+        if (tv.parent == null) {
+            videoBox.addView(tv, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+            updateTextureVideoLayout()
+        }
+    }
+
+    private fun closeFloatingWindow(restoreVideo: Boolean) {
+        val view = floatingWindow
+        if (view != null) {
+            try { floatingWindowManager?.removeView(view) } catch (_: Exception) {}
+        }
+        floatingWindow = null
+        floatingWindowManager = null
+        if (restoreVideo) restoreTextureToVideoBox()
+        addDiagnostic("Floating window closed")
+    }
+
     private fun showLogsScreen() {
         addDiagnostic("Открыт раздел Аналитика → Логи")
         val reportView = TextView(this).apply {
@@ -825,6 +943,8 @@ class MainActivity : Activity() {
             appendLine("TV / Leanback: ${isTvDevice()}")
             appendLine("PiP system feature: ${hasPipSystemFeature()}")
             appendLine("PiP supported on this device: ${supportsTvPip()}")
+            appendLine("Overlay permission: ${if (Build.VERSION.SDK_INT >= 23) Settings.canDrawOverlays(this) else true}")
+            appendLine("Floating window active: ${floatingWindow != null}")
             appendLine("PiP platform rule: TV requires Android 14 / API 34+")
             appendLine("Connected: $connected · Video track: ${remoteVideo != null}")
             appendLine("Frames: $receivedFrames · Last frame: $lastFrameSize")
@@ -940,6 +1060,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        closeFloatingWindow(restoreVideo = false)
         stopSession()
         if (::video.isInitialized) video.release()
         super.onDestroy()
