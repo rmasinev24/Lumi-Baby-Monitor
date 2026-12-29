@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
@@ -101,6 +102,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(8, 0, 8, 8)
+            clipChildren = false
+            clipToPadding = false
         }
         header.addView(TextView(this).apply {
             text = "☾"; textSize = 29f; gravity = Gravity.CENTER
@@ -278,21 +281,29 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(10, 3, 10, 3)
+                background = roundedBackground(Color.rgb(31, 38, 55), Color.rgb(50, 59, 79))
+                clipChildren = false
+                clipToPadding = false
             }
             cell.addView(TextView(this).apply {
                 text = item.first; textSize = 25f; gravity = Gravity.CENTER
                 setTextColor(Color.rgb(216, 220, 239))
                 background = roundedBackground(panel2, Color.rgb(55, 64, 85))
             }, LinearLayout.LayoutParams(54, 54).apply { rightMargin = 10 })
-            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val labels = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
             labels.addView(TextView(this).apply {
                 text = item.second; textSize = 14f; setTextColor(Color.WHITE)
-                setTypeface(null, android.graphics.Typeface.BOLD)
+                includeFontPadding = false
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             })
             labels.addView(TextView(this).apply {
                 text = "●  " + item.third; textSize = 12f
+                includeFontPadding = false
                 setTextColor(if (index == 3) Color.rgb(75, 224, 135) else muted)
-                setPadding(0, 3, 0, 0)
+                setPadding(0, 4, 0, 0)
             })
             cell.addView(labels)
             bottomStatusBar.addView(cell, LinearLayout.LayoutParams(0, -1, 1f))
@@ -400,8 +411,8 @@ class MainActivity : Activity() {
                 if (focused || selected) Color.rgb(171, 146, 255) else Color.rgb(52, 60, 79),
                 if (focused || selected) 2 else 1
             )
-            view.scaleX = if (focused) 1.025f else 1f
-            view.scaleY = if (focused) 1.025f else 1f
+            view.scaleX = 1f
+            view.scaleY = 1f
         }
         tile.setOnClickListener { action() }
         return tile
