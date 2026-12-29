@@ -12,6 +12,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Path
+import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
@@ -941,6 +942,74 @@ class MainActivity : Activity() {
             canvas.translate(width / 2f, height / 2f)
             canvas.scale(scale, scale)
             when (iconName) {
+                "brand" -> {
+                    paint.style = Paint.Style.FILL
+                    paint.color = Color.rgb(190, 174, 255)
+                    canvas.drawCircle(0f, 0f, 30f, paint)
+                    paint.color = Color.rgb(40, 35, 69)
+                    canvas.drawCircle(8f, -5f, 23f, paint)
+                    paint.style = Paint.Style.STROKE
+                }
+                "monitor" -> {
+                    canvas.drawRoundRect(-25f,-19f,25f,15f,5f,5f,paint)
+                    canvas.drawLine(0f,15f,0f,24f,paint)
+                    canvas.drawLine(-12f,24f,12f,24f,paint)
+                }
+                "events" -> {
+                    canvas.drawRoundRect(-20f,-22f,20f,22f,8f,8f,paint)
+                    canvas.drawLine(0f,-13f,0f,1f,paint)
+                    canvas.drawLine(0f,1f,10f,7f,paint)
+                }
+                "analytics" -> {
+                    canvas.drawRoundRect(-22f,4f,-12f,22f,3f,3f,paint)
+                    canvas.drawRoundRect(-5f,-9f,5f,22f,3f,3f,paint)
+                    canvas.drawRoundRect(12f,-22f,22f,22f,3f,3f,paint)
+                }
+                "settings" -> {
+                    canvas.drawCircle(0f,0f,16f,paint)
+                    canvas.drawCircle(0f,0f,6f,paint)
+                }
+                "pair" -> {
+                    canvas.drawRoundRect(-23f,-12f,5f,12f,8f,8f,paint)
+                    canvas.drawRoundRect(-5f,-12f,23f,12f,8f,8f,paint)
+                    canvas.drawLine(-7f,0f,7f,0f,paint)
+                }
+                "fullscreen" -> {
+                    canvas.drawLine(-22f,-9f,-22f,-22f,paint); canvas.drawLine(-22f,-22f,-9f,-22f,paint)
+                    canvas.drawLine(22f,-9f,22f,-22f,paint); canvas.drawLine(22f,-22f,9f,-22f,paint)
+                    canvas.drawLine(-22f,9f,-22f,22f,paint); canvas.drawLine(-22f,22f,-9f,22f,paint)
+                    canvas.drawLine(22f,9f,22f,22f,paint); canvas.drawLine(22f,22f,9f,22f,paint)
+                }
+                "pause" -> {
+                    canvas.drawRoundRect(-15f,-22f,-5f,22f,3f,3f,paint)
+                    canvas.drawRoundRect(5f,-22f,15f,22f,3f,3f,paint)
+                }
+                "volume" -> {
+                    canvas.drawLine(-22f,-9f,-12f,-9f,paint)
+                    canvas.drawLine(-12f,-9f,2f,-20f,paint)
+                    canvas.drawLine(2f,-20f,2f,20f,paint)
+                    canvas.drawLine(2f,20f,-12f,9f,paint)
+                    canvas.drawArc(-6f,-17f,26f,17f,-55f,110f,false,paint)
+                }
+                "soundwave" -> {
+                    canvas.drawLine(-23f,0f,-17f,0f,paint); canvas.drawLine(-17f,0f,-10f,-14f,paint)
+                    canvas.drawLine(-10f,-14f,-3f,16f,paint); canvas.drawLine(-3f,16f,5f,-20f,paint)
+                    canvas.drawLine(5f,-20f,13f,8f,paint); canvas.drawLine(13f,8f,24f,0f,paint)
+                }
+                "motion" -> {
+                    canvas.drawCircle(-8f,-15f,6f,paint); canvas.drawLine(-8f,-8f,2f,3f,paint)
+                    canvas.drawLine(2f,3f,18f,-5f,paint); canvas.drawLine(2f,3f,-9f,18f,paint)
+                    canvas.drawLine(-9f,18f,-22f,18f,paint); canvas.drawLine(2f,3f,13f,20f,paint)
+                }
+                "sleep" -> {
+                    canvas.drawRoundRect(-24f,-14f,24f,18f,5f,5f,paint)
+                    canvas.drawLine(-18f,-14f,-18f,-22f,paint); canvas.drawLine(-18f,-22f,18f,-22f,paint)
+                    canvas.drawCircle(-13f,-3f,5f,paint)
+                }
+                "device" -> {
+                    canvas.drawRoundRect(-23f,-17f,23f,17f,5f,5f,paint)
+                    canvas.drawRect(-14f,-9f,14f,9f,paint)
+                }
                 "mic" -> {
                     canvas.drawRoundRect(-7f, -21f, 7f, 8f, 7f, 7f, paint)
                     canvas.drawArc(-17f, -5f, 17f, 23f, 0f, 180f, false, paint)
@@ -970,9 +1039,9 @@ class MainActivity : Activity() {
                     canvas.drawLine(-22f, 20f, -22f, 10f, paint)
                 }
                 "quality" -> {
-                    paint.textSize = 19f
+                    paint.textSize = 32f
                     paint.style = Paint.Style.FILL
-                    canvas.drawText("HD", -17f, 7f, paint)
+                    canvas.drawText("HD", -25f, 11f, paint)
                     paint.style = Paint.Style.STROKE
                 }
                 "pip" -> {
