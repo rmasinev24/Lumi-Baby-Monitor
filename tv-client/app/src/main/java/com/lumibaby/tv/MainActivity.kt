@@ -127,6 +127,7 @@ class MainActivity : Activity() {
                 when (index) {
                     0 -> showStatus("Монитор")
                     2 -> showLogsScreen()
+                    3 -> showOverlayPermissionHelp()
                     else -> showStatus("Раздел пока недоступен")
                 }
             }
@@ -808,7 +809,9 @@ class MainActivity : Activity() {
             val root = FrameLayout(this).apply {
                 setBackground(roundedBackground(Color.rgb(10, 14, 24), Color.rgb(174, 145, 255), 2))
                 clipToOutline = true
-                isFocusable = true
+                isFocusable = false
+                isClickable = false
+                isFocusableInTouchMode = false
             }
             val miniVideo = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
             miniVideo.addView(tv, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
@@ -848,7 +851,7 @@ class MainActivity : Activity() {
             val params = WindowManager.LayoutParams(
                 width, height,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                 android.graphics.PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.END
@@ -885,6 +888,62 @@ class MainActivity : Activity() {
         floatingWindowManager = null
         if (restoreVideo) restoreTextureToVideoBox()
         addDiagnostic("Floating window closed")
+    }
+
+
+    private fun showOverlayPermissionHelp() {
+        val granted = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)
+        val command = "adb shell appops set com.lumibaby.tv.debug SYSTEM_ALERT_WINDOW allow"
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 22, 28, 18)
+            setBackgroundColor(Color.rgb(17, 22, 35))
+        }
+        panel.addView(TextView(this).apply {
+            text = "ПЛАВАЮЩЕЕ ОКНО LUMI"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        panel.addView(TextView(this).apply {
+            text = if (granted) "Разрешение «Поверх других приложений» выдано. Плавающий режим готов." else
+                "Hartens не предоставляет стандартный экран выдачи этого разрешения. Android не позволяет обычному приложению выдать его самостоятельно. Ниже команда для однократной выдачи через ADB."
+            textSize = 16f
+            setTextColor(Color.rgb(205, 214, 233))
+            setPadding(0, 14, 0, 16)
+        })
+        panel.addView(TextView(this).apply {
+            text = "Состояние: ${if (granted) "РАЗРЕШЕНО" else "НЕ ВЫДАНО"}"
+            textSize = 17f
+            setTextColor(if (granted) Color.rgb(80, 220, 150) else Color.rgb(255, 190, 100))
+        })
+        if (!granted) {
+            panel.addView(TextView(this).apply {
+                text = command
+                textSize = 15f
+                typeface = android.graphics.Typeface.MONOSPACE
+                setTextColor(Color.WHITE)
+                setTextIsSelectable(true)
+                setPadding(12, 14, 12, 14)
+                setBackground(roundedBackground(Color.rgb(8, 11, 18), Color.rgb(92, 82, 139), 1))
+            })
+            panel.addView(makeButton("Открыть настройки приложения") {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                runCatching { startActivity(intent) }.onFailure {
+                    addDiagnostic("App details settings unavailable: ${it.javaClass.simpleName}")
+                    Toast.makeText(this, "На этой прошивке настройки недоступны. Используйте команду ADB.", Toast.LENGTH_LONG).show()
+                }
+            })
+        }
+        android.app.AlertDialog.Builder(this).setView(panel)
+            .setPositiveButton("Проверить снова") { _, _ ->
+                val nowGranted = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)
+                addDiagnostic("Overlay permission check from Settings: $nowGranted")
+                if (!nowGranted) showOverlayPermissionHelp()
+                else Toast.makeText(this, "Разрешение уже выдано", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
     }
 
     private fun showLogsScreen() {
