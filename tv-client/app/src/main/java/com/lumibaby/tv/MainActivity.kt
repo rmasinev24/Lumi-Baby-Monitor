@@ -662,14 +662,33 @@ class MainActivity : Activity() {
     }
 
 
-    // Android's public PiP API is available from Android 8.0 (API 26).
-    // Do not gate this on API 34 or FEATURE_PICTURE_IN_PICTURE: some Android TV
-    // firmwares expose the pinned stack without advertising that optional feature.
-    private fun supportsTvPip(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+    private fun isTvDevice(): Boolean =
+        packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+
+    private fun hasPipSystemFeature(): Boolean =
+        packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    // Android TV officially supports app PiP multitasking starting with Android 14 (API 34).
+    // Android phones/tablets support the classic PiP API from Android 8.0 (API 26).
+    private fun supportsTvPip(): Boolean {
+        val apiSupported = if (isTvDevice()) {
+            Build.VERSION.SDK_INT >= 34
+        } else {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+        }
+        return apiSupported && hasPipSystemFeature()
+    }
 
     private fun enterLumiPip() {
+        addDiagnostic("PiP capability: TV=${isTvDevice()}, systemFeature=${hasPipSystemFeature()}, API=${Build.VERSION.SDK_INT}, supported=${supportsTvPip()}")
         if (!supportsTvPip()) {
-            showStatus("Для системного PiP требуется Android 8.0 или новее.")
+            val reason = if (isTvDevice() && Build.VERSION.SDK_INT < 34) {
+                "На Android TV системный PiP поддерживается начиная с Android 14. На Hartens с Android 9 он недоступен."
+            } else {
+                "Прошивка телевизора не объявляет системную функцию Picture-in-Picture."
+            }
+            addDiagnostic("PiP unavailable: $reason")
+            showStatus(reason)
             return
         }
         if (remoteVideo == null || textureView == null) {
@@ -803,6 +822,10 @@ class MainActivity : Activity() {
             appendLine("App: $appVersion")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Android: ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}")
+            appendLine("TV / Leanback: ${isTvDevice()}")
+            appendLine("PiP system feature: ${hasPipSystemFeature()}")
+            appendLine("PiP supported on this device: ${supportsTvPip()}")
+            appendLine("PiP platform rule: TV requires Android 14 / API 34+")
             appendLine("Connected: $connected · Video track: ${remoteVideo != null}")
             appendLine("Frames: $receivedFrames · Last frame: $lastFrameSize")
             appendLine("Renderer: ${listOf("SURFACE", "SURFACE OVERLAY", "TEXTURE / EGL")[renderModeIndex]}")
