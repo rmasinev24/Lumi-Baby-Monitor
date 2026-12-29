@@ -601,8 +601,13 @@ class MainActivity : Activity() {
             val width = if (rotation == 90 || rotation == 270) frame.buffer.height else frame.buffer.width
             val height = if (rotation == 90 || rotation == 270) frame.buffer.width else frame.buffer.height
             if (width > 0 && height > 0) {
-                videoAspectRatio = width.toFloat() / height.toFloat()
-                runOnUiThread { updateTextureVideoLayout(); applyPipSettingsIfOpen() }
+                val incomingAspectRatio = width.toFloat() / height.toFloat()
+                // Re-layout only when the incoming stream changes orientation/aspect.
+                // Avoid updating WindowManager on every video frame.
+                if (kotlin.math.abs(videoAspectRatio - incomingAspectRatio) > 0.02f) {
+                    videoAspectRatio = incomingAspectRatio
+                    runOnUiThread { updateTextureVideoLayout() }
+                }
             }
             textureRenderer?.onFrame(frame)
         } else {
