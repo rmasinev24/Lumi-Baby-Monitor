@@ -197,7 +197,7 @@ class MainActivity : Activity() {
         videoTop.addView(videoTitleBlock, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 9 })
         videoTop.addView(makeOverlayButton("fullscreen") { toggleVideoFullscreen() },
             LinearLayout.LayoutParams(44, 44).apply { rightMargin = 7 })
-        videoTop.addView(makeOverlayButton("pip") { enterLumiPip() },
+        videoTop.addView(makeOverlayButton("pip") { toggleLumiPip() },
             LinearLayout.LayoutParams(44, 44))
         videoBox.addView(videoTop, FrameLayout.LayoutParams(-1, 66, Gravity.TOP))
 
@@ -257,7 +257,7 @@ class MainActivity : Activity() {
                         rtc?.sendControl("quality", qualityModes[qualityIndex])
                         showStatus("Качество: " + qualityLabels[qualityIndex])
                     } }
-                    else -> { { enterLumiPip() } }
+                    else -> { { toggleLumiPip() } }
                 }
                 line.addView(makeFeatureTile(item.first, item.second, action, rowIndex == 0 && colIndex == 0),
                     LinearLayout.LayoutParams(0, -1, 1f).apply {
@@ -613,6 +613,17 @@ class MainActivity : Activity() {
     /** Fit the TextureView inside the available video area without distorting the source aspect ratio. */
     private fun updateTextureVideoLayout() {
         val tv = textureView ?: return
+        // While hosted by the floating PiP window, the TextureView must fill
+        // that window. Do not size it against the hidden main videoBox.
+        if (tv.parent === floatingWindow) {
+            val current = tv.layoutParams as? FrameLayout.LayoutParams
+            if (current == null || current.width != FrameLayout.LayoutParams.MATCH_PARENT ||
+                current.height != FrameLayout.LayoutParams.MATCH_PARENT) {
+                tv.layoutParams = FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)
+            }
+            applyPipSettingsIfOpen()
+            return
+        }
         val boxWidth = videoBox.width
         val boxHeight = videoBox.height
         if (boxWidth <= 0 || boxHeight <= 0 || videoAspectRatio <= 0f) return
@@ -685,6 +696,15 @@ class MainActivity : Activity() {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
         }
         return apiSupported && hasPipSystemFeature()
+    }
+
+    private fun toggleLumiPip() {
+        if (floatingWindow != null) {
+            closeFloatingWindow(restoreVideo = true)
+            showStatus("Плавающее окно Lumi закрыто.")
+            return
+        }
+        enterLumiPip()
     }
 
     private fun enterLumiPip() {
