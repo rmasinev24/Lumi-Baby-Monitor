@@ -684,7 +684,7 @@ class MainActivity : Activity() {
         super.onPictureInPictureModeChanged(inPictureInPictureMode, newConfig)
         header.visibility = if (inPictureInPictureMode) View.GONE else View.VISIBLE
         controls.visibility = if (inPictureInPictureMode) View.GONE else View.VISIBLE
-        footer.visibility = if (inPictureInPictureMode) View.GONE else View.VISIBLE
+        bottomStatusBar.visibility = if (inPictureInPictureMode) View.GONE else View.VISIBLE
         if (inPictureInPictureMode) {
             videoBox.background = null
             videoBox.layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
@@ -907,6 +907,69 @@ class MainActivity : Activity() {
             codeInput.requestFocus()
         }
         dialog.show()
+    
+    private class FeatureIconView(
+        context: Context,
+        private val iconName: String,
+        private val highlighted: Boolean
+    ) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (highlighted) Color.rgb(226, 216, 255) else Color.rgb(218, 224, 244)
+            style = Paint.Style.STROKE
+            strokeWidth = 3.2f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val scale = minOf(width, height) / 64f
+            canvas.save()
+            canvas.translate(width / 2f, height / 2f)
+            canvas.scale(scale, scale)
+            when (iconName) {
+                "mic" -> {
+                    canvas.drawRoundRect(-7f, -21f, 7f, 8f, 7f, 7f, paint)
+                    canvas.drawArc(-17f, -5f, 17f, 23f, 0f, 180f, false, paint)
+                    canvas.drawLine(0f, 23f, 0f, 29f, paint)
+                    canvas.drawLine(-9f, 29f, 9f, 29f, paint)
+                }
+                "camera" -> {
+                    canvas.drawRoundRect(-24f, -15f, 24f, 19f, 6f, 6f, paint)
+                    canvas.drawCircle(0f, 2f, 9f, paint)
+                    canvas.drawRoundRect(-13f, -22f, 2f, -15f, 3f, 3f, paint)
+                }
+                "speaker" -> {
+                    val path = android.graphics.Path().apply {
+                        moveTo(-23f, -8f); lineTo(-12f, -8f); lineTo(2f, -20f)
+                        lineTo(2f, 20f); lineTo(-12f, 8f); lineTo(-23f, 8f); close()
+                    }
+                    canvas.drawPath(path, paint)
+                    canvas.drawArc(-5f, -17f, 25f, 17f, -55f, 110f, false, paint)
+                    canvas.drawArc(-9f, -25f, 34f, 25f, -55f, 110f, false, paint)
+                }
+                "refresh" -> {
+                    canvas.drawArc(-21f, -21f, 21f, 21f, 205f, 235f, false, paint)
+                    canvas.drawLine(13f, -20f, 22f, -20f, paint)
+                    canvas.drawLine(22f, -20f, 22f, -10f, paint)
+                    canvas.drawArc(-21f, -21f, 21f, 21f, 25f, 235f, false, paint)
+                    canvas.drawLine(-13f, 20f, -22f, 20f, paint)
+                    canvas.drawLine(-22f, 20f, -22f, 10f, paint)
+                }
+                "quality" -> {
+                    paint.textSize = 19f
+                    paint.style = Paint.Style.FILL
+                    canvas.drawText("HD", -17f, 7f, paint)
+                    paint.style = Paint.Style.STROKE
+                }
+                "pip" -> {
+                    canvas.drawRoundRect(-24f, -20f, 17f, 10f, 5f, 5f, paint)
+                    canvas.drawRoundRect(-2f, 1f, 24f, 20f, 4f, 4f, paint)
+                    canvas.drawLine(5f, 6f, 17f, 6f, paint)
+                }
+            }
+            canvas.restore()
+        }
     }
+}
 
 
