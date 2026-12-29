@@ -17,8 +17,6 @@ import androidx.core.app.NotificationCompat
  * process eligible to continue while the Activity is behind the TV launcher.
  */
 class BackgroundSessionService : Service() {
-    @Volatile var placeholderForLint: Boolean = false
-        private set
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
