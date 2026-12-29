@@ -118,7 +118,13 @@ class MainActivity : Activity() {
         header.addView(pairButton, LinearLayout.LayoutParams(-2, 48).apply { rightMargin = 8 })
         val tabs = listOf("monitor" to "Монитор", "events" to "События", "analytics" to "Аналитика", "settings" to "Настройки")
         tabs.forEachIndexed { index, item ->
-            val tab = makeNavButton(item.first, item.second) { if (index == 0) showStatus("Монитор") else showStatus("Раздел пока недоступен") }
+            val tab = makeNavButton(item.first, item.second) {
+                when (index) {
+                    0 -> showStatus("Монитор")
+                    2 -> showLogsScreen()
+                    else -> showStatus("Раздел пока недоступен")
+                }
+            }
             header.addView(tab, LinearLayout.LayoutParams(-2, 48).apply { rightMargin = 4 })
         }
         header.addView(Space(this), LinearLayout.LayoutParams(0, 1, .2f))
@@ -738,6 +744,74 @@ class MainActivity : Activity() {
             appendLine("Тестовая картинка: ${if (testPattern != null) "включена" else "выключена"}")
             appendLine()
             diagnosticLog.takeLast(12).forEach { appendLine(it) }
+        }
+    }
+
+
+    private fun showLogsScreen() {
+        addDiagnostic("Открыт раздел Аналитика → Логи")
+        val reportView = TextView(this).apply {
+            textSize = 14f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(Color.rgb(224, 231, 247))
+            setPadding(22, 18, 22, 18)
+            setTextIsSelectable(true)
+            text = buildLogsReport()
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(Color.rgb(10, 14, 24))
+            addView(reportView)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 12, 12, 8)
+            setBackgroundColor(Color.rgb(10, 14, 24))
+        }
+        content.addView(TextView(this).apply {
+            text = "СИСТЕМНЫЕ ЛОГИ И ДИАГНОСТИКА"
+            textSize = 19f
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(18, 10, 18, 14)
+        })
+        content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setView(content)
+            .setPositiveButton("Обновить", null)
+            .setNegativeButton("Закрыть", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                reportView.text = buildLogsReport()
+                scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(roundedBackground(Color.rgb(10, 14, 24), Color.rgb(92, 82, 139), 2))
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.88f).toInt().coerceAtLeast(850),
+            (resources.displayMetrics.heightPixels * 0.82f).toInt().coerceAtLeast(520))
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(Color.rgb(190, 173, 255))
+        dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(Color.rgb(190, 198, 218))
+    }
+
+    private fun buildLogsReport(): String {
+        val appVersion = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown" }
+            catch (_: Exception) { "unknown" }
+        return buildString {
+            appendLine("LUMI BABY TV — LOGS")
+            appendLine("App: $appVersion")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Android: ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}")
+            appendLine("Connected: $connected · Video track: ${remoteVideo != null}")
+            appendLine("Frames: $receivedFrames · Last frame: $lastFrameSize")
+            appendLine("Renderer: ${listOf("SURFACE", "SURFACE OVERLAY", "TEXTURE / EGL")[renderModeIndex]}")
+            appendLine("Texture: ${textureView?.width ?: 0}×${textureView?.height ?: 0}")
+            appendLine("Surface: $surfaceState · $surfaceSize")
+            appendLine("Renderer resolution: $rendererResolution")
+            appendLine()
+            appendLine("EVENT LOG (latest first)")
+            diagnosticLog.toList().asReversed().forEach { appendLine(it) }
         }
     }
 
