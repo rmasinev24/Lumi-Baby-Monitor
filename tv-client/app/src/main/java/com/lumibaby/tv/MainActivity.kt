@@ -790,28 +790,25 @@ class MainActivity : Activity() {
         if (!Settings.canDrawOverlays(this)) {
             addDiagnostic("Overlay permission: not granted")
             showStatus("Разрешите Lumi Baby отображение поверх других приложений.")
-            try {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            } catch (error: Exception) {
-                addDiagnostic("Overlay settings error: ${error.javaClass.simpleName}: ${error.message}")
-                showStatus("Настройки разрешений недоступны на этой прошивке.")
-            }
+            try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+            catch (error: Exception) { addDiagnostic("Overlay settings error: ${error.javaClass.simpleName}: ${error.message}") }
             return
         }
-        if (floatingWindow != null) {
-            showStatus("Плавающее окно уже открыто.")
-            return
-        }
+        if (floatingWindow != null) { showStatus("Плавающее окно уже открыто."); return }
         try {
             val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
             val tv = textureView ?: return
             (tv.parent as? android.view.ViewGroup)?.removeView(tv)
+            val prefs = getSharedPreferences("lumi_pip", Context.MODE_PRIVATE)
+            val display = resources.displayMetrics
+            val minWidth = (display.widthPixels * .20f).toInt().coerceAtLeast(280)
+            val maxWidth = (display.widthPixels * .58f).toInt().coerceAtMost(900)
+            var pipWidth = prefs.getInt("width", (display.widthPixels * .34f).toInt().coerceIn(minWidth, maxWidth)).coerceIn(minWidth, maxWidth)
+            val barHeight = 48
+            var pipHeight = (pipWidth / videoAspectRatio.coerceAtLeast(1f)).toInt() + barHeight
             val root = FrameLayout(this).apply {
                 setBackground(roundedBackground(Color.rgb(10, 14, 24), Color.rgb(174, 145, 255), 2))
                 clipToOutline = true
-                isFocusable = false
-                isClickable = false
-                isFocusableInTouchMode = false
             }
             val miniVideo = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
             miniVideo.addView(tv, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
@@ -819,49 +816,98 @@ class MainActivity : Activity() {
             val bar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(10, 6, 10, 6)
-                setBackgroundColor(Color.argb(220, 18, 22, 36))
+                setPadding(8, 3, 8, 3)
+                setBackgroundColor(Color.argb(235, 18, 22, 36))
             }
-            bar.addView(TextView(this).apply {
-                text = "LUMI  ·  LIVE"
+            val dragHandle = TextView(this).apply {
+                text = "⠿  LUMI"
                 textSize = 12f
                 setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER_VERTICAL
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-            }, LinearLayout.LayoutParams(0, 40, 1f))
-            val returnButton = Button(this).apply {
-                text = "ОТКРЫТЬ"
-                textSize = 11f
-                setOnClickListener {
-                    closeFloatingWindow(restoreVideo = true)
-                    val launch = packageManager.getLaunchIntentForPackage(packageName)
-                    launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    if (launch != null) startActivity(launch)
+                contentDescription = "Переместить окно Lumi"
+            }
+            bar.addView(dragHandle, LinearLayout.LayoutParams(0, 42, 1f))
+            fun smallButton(label: String, description: String, action: () -> Unit): TextView =
+                TextView(this).apply {
+                    text = label; textSize = 16f; gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE); isClickable = true; isFocusable = false
+                    contentDescription = description
+                    background = roundedBackground(Color.rgb(48, 55, 76), Color.rgb(82, 91, 119))
+                    setOnClickListener { action() }
                 }
+            lateinit var params: WindowManager.LayoutParams
+            fun applySize(delta: Float) {
+                pipWidth = (pipWidth * delta).toInt().coerceIn(minWidth, maxWidth)
+                pipHeight = (pipWidth / videoAspectRatio.coerceAtLeast(1f)).toInt() + barHeight
+                params.width = pipWidth; params.height = pipHeight
+                runCatching { wm.updateViewLayout(root, params) }
+                prefs.edit().putInt("width", pipWidth).apply()
+                addDiagnostic("PiP size changed: ${pipWidth}x${pipHeight}")
             }
-            bar.addView(returnButton, LinearLayout.LayoutParams(-2, 40))
-            val closeButton = Button(this).apply {
-                text = "×"
-                textSize = 20f
-                setOnClickListener { closeFloatingWindow(restoreVideo = true) }
+            fun place(gravityValue: Int) {
+                params.gravity = gravityValue
+                val left = gravityValue and Gravity.HORIZONTAL_GRAVITY_MASK
+                val top = gravityValue and Gravity.VERTICAL_GRAVITY_MASK
+                params.x = if (left == Gravity.RIGHT) 24 else 24
+                params.y = 70
+                runCatching { wm.updateViewLayout(root, params) }
+                prefs.edit().putInt("gravity", gravityValue).putInt("x", params.x).putInt("y", params.y).apply()
+                addDiagnostic("PiP position changed: gravity=$gravityValue")
             }
-            bar.addView(closeButton, LinearLayout.LayoutParams(52, 40))
-            root.addView(bar, FrameLayout.LayoutParams(-1, 52, Gravity.TOP))
-            val width = (resources.displayMetrics.widthPixels * 0.34f).toInt().coerceIn(420, 680)
-            val height = (width / videoAspectRatio.coerceAtLeast(1f)).toInt() + 52
-            val params = WindowManager.LayoutParams(
-                width, height,
+            bar.addView(smallButton("↖", "В левый верхний угол") { place(Gravity.TOP or Gravity.LEFT) },
+                LinearLayout.LayoutParams(38, 38).apply { rightMargin = 4 })
+            bar.addView(smallButton("↗", "В правый верхний угол") { place(Gravity.TOP or Gravity.RIGHT) },
+                LinearLayout.LayoutParams(38, 38).apply { rightMargin = 4 })
+            bar.addView(smallButton("−", "Уменьшить окно") { applySize(.85f) },
+                LinearLayout.LayoutParams(38, 38).apply { rightMargin = 4 })
+            bar.addView(smallButton("+", "Увеличить окно") { applySize(1.18f) },
+                LinearLayout.LayoutParams(38, 38).apply { rightMargin = 4 })
+            bar.addView(smallButton("↙", "В левый нижний угол") { place(Gravity.BOTTOM or Gravity.LEFT) },
+                LinearLayout.LayoutParams(38, 38).apply { rightMargin = 4 })
+            bar.addView(smallButton("↘", "В правый нижний угол") { place(Gravity.BOTTOM or Gravity.RIGHT) },
+                LinearLayout.LayoutParams(38, 38).apply { rightMargin = 4 })
+            bar.addView(smallButton("×", "Закрыть PiP") { closeFloatingWindow(restoreVideo = true) },
+                LinearLayout.LayoutParams(38, 38))
+            root.addView(bar, FrameLayout.LayoutParams(-1, barHeight, Gravity.TOP))
+            params = WindowManager.LayoutParams(
+                pipWidth, pipHeight,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 android.graphics.PixelFormat.TRANSLUCENT
             ).apply {
-                gravity = Gravity.TOP or Gravity.END
-                x = 28
-                y = 90
+                gravity = prefs.getInt("gravity", Gravity.TOP or Gravity.RIGHT)
+                x = prefs.getInt("x", 24)
+                y = prefs.getInt("y", 70)
+            }
+            var downX = 0f; var downY = 0f; var initialX = 0; var initialY = 0
+            dragHandle.setOnTouchListener { _, event ->
+                when (event.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX; downY = event.rawY
+                        initialX = params.x; initialY = params.y
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val dx = (event.rawX - downX).toInt()
+                        val dy = (event.rawY - downY).toInt()
+                        params.gravity = Gravity.TOP or Gravity.LEFT
+                        params.x = (initialX + dx).coerceIn(0, (display.widthPixels - pipWidth).coerceAtLeast(0))
+                        params.y = (initialY + dy).coerceIn(0, (display.heightPixels - pipHeight).coerceAtLeast(0))
+                        runCatching { wm.updateViewLayout(root, params) }
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        prefs.edit().putInt("gravity", params.gravity).putInt("x", params.x).putInt("y", params.y).apply()
+                        true
+                    }
+                    else -> true
+                }
             }
             wm.addView(root, params)
             floatingWindowManager = wm
             floatingWindow = root
-            addDiagnostic("Floating window shown · ${width}x${height} · overlay permission=true")
+            addDiagnostic("Interactive floating window shown · ${pipWidth}x${pipHeight}")
             showStatus("Плавающее окно Lumi открыто.")
         } catch (error: Exception) {
             addDiagnostic("Floating window error: ${error.javaClass.simpleName}: ${error.message}")
