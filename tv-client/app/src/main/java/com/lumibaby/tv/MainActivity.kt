@@ -1063,9 +1063,14 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        closeFloatingWindow(restoreVideo = false)
-        stopSession()
-        if (::video.isInitialized) video.release()
+        addDiagnostic("MainActivity onDestroy · background service active=${BackgroundSessionService.isActive}")
+        if (!BackgroundSessionService.isActive) {
+            closeFloatingWindow(restoreVideo = false)
+            stopSession()
+            if (::video.isInitialized) video.release()
+        } else {
+            addDiagnostic("Activity destroyed while session service is active · keeping WebRTC session alive")
+        }
         super.onDestroy()
     }
     private fun makeNavButton(icon: String, label: String, action: () -> Unit): View =

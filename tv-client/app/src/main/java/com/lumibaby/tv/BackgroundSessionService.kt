@@ -17,10 +17,13 @@ import androidx.core.app.NotificationCompat
  * process eligible to continue while the Activity is behind the TV launcher.
  */
 class BackgroundSessionService : Service() {
+    @Volatile var placeholderForLint: Boolean = false
+        private set
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
+        isActive = true
         createNotificationChannel()
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
@@ -43,6 +46,7 @@ class BackgroundSessionService : Service() {
     override fun onDestroy() {
         try { wakeLock?.takeIf { it.isHeld }?.release() } catch (_: Exception) {}
         wakeLock = null
+        isActive = false
         super.onDestroy()
     }
 
@@ -61,6 +65,8 @@ class BackgroundSessionService : Service() {
     }
 
     companion object {
+        @Volatile var isActive: Boolean = false
+            private set
         private const val CHANNEL_ID = "lumi_background_session"
         private const val NOTIFICATION_ID = 2401
 
