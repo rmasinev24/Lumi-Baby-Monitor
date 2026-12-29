@@ -115,17 +115,14 @@ class MainActivity : Activity() {
             text = " Baby Monitor"; textSize = 19f; setTextColor(muted)
         })
         header.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val pairButton = makeNavButton("⌁", "Подключить") { showPairingDialog() }
+        header.addView(pairButton, LinearLayout.LayoutParams(-2, 48).apply { rightMargin = 8 })
         val tabs = listOf("▣  Монитор", "◷  События", "▥  Аналитика", "⚙  Настройки")
         tabs.forEachIndexed { index, label ->
-            header.addView(TextView(this).apply {
-                text = label; textSize = 14f; gravity = Gravity.CENTER
-                setTextColor(if (index == 0) Color.WHITE else muted)
-                setPadding(15, 11, 15, 11)
-                background = if (index == 0) roundedBackground(Color.rgb(61, 55, 94), accent, 2)
-                    else roundedBackground(Color.TRANSPARENT, Color.TRANSPARENT)
-            }, LinearLayout.LayoutParams(-2, 48).apply { rightMargin = 5 })
+            val tab = makeNavButton("", label.trim()) { if (index == 0) showStatus("Монитор") else showStatus("Раздел пока недоступен") }
+            header.addView(tab, LinearLayout.LayoutParams(-2, 48).apply { rightMargin = 4 })
         }
-        header.addView(Space(this), LinearLayout.LayoutParams(0, 1, .45f))
+        header.addView(Space(this), LinearLayout.LayoutParams(0, 1, .2f))
         header.addView(TextView(this).apply {
             text = "●"; textSize = 17f; setTextColor(Color.rgb(55, 224, 132))
         })
@@ -224,9 +221,9 @@ class MainActivity : Activity() {
         }
         val tileRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val tileData = listOf(
-            listOf("♩" to "Говорить", "▣" to "Снимок"),
-            listOf("◖))" to "Звук камеры", "↻" to "Сменить камеру"),
-            listOf("HD" to "Качество", "▣" to "Картинка в картинке")
+            listOf("mic" to "Говорить", "camera" to "Снимок"),
+            listOf("speaker" to "Звук камеры", "refresh" to "Сменить камеру"),
+            listOf("quality" to "Качество", "pip" to "Картинка в картинке")
         )
         tileData.forEachIndexed { rowIndex, row ->
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -314,7 +311,11 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         videoBox.addView(diagnosticsText, FrameLayout.LayoutParams(-1, -1))
+        connectButton = Button(this).apply { visibility = View.GONE }
+        root.addView(connectButton, LinearLayout.LayoutParams(0, 0))
         setContentView(root)
+        pairButton.requestFocus()
+        pairButton.post { showPairingDialog() }
         video.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 surfaceState = "создана"
@@ -828,4 +829,84 @@ class MainActivity : Activity() {
         if (::video.isInitialized) video.release()
         super.onDestroy()
     }
-}
+}    private fun makeNavButton(icon: String, label: String, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = if (icon.isBlank()) label else "$icon  $label"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(226, 230, 245))
+            setPadding(16, 10, 16, 10)
+            isFocusable = true
+            isClickable = true
+            background = roundedBackground(Color.rgb(29, 34, 50), Color.rgb(55, 63, 84))
+            setOnFocusChangeListener { view, focused ->
+                view.background = roundedBackground(
+                    if (focused) Color.rgb(69, 58, 112) else Color.rgb(29, 34, 50),
+                    if (focused) Color.rgb(177, 151, 255) else Color.rgb(55, 63, 84),
+                    if (focused) 2 else 1
+                )
+            }
+            setOnClickListener { action() }
+        }
+
+    private fun showPairingDialog() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 22, 28, 8)
+            background = roundedBackground(Color.rgb(23, 29, 45), Color.rgb(92, 82, 139), 2)
+        }
+        content.addView(TextView(this).apply {
+            text = "Подключение детской камеры"
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        })
+        content.addView(TextView(this).apply {
+            text = "Откройте Lumi Baby на телефоне, создайте код сопряжения и введите его здесь."
+            textSize = 15f
+            setTextColor(Color.rgb(174, 184, 207))
+            setPadding(0, 8, 0, 18)
+        })
+        codeInput = EditText(this).apply {
+            hint = "8-СИМВОЛЬНЫЙ КОД"
+            setSingleLine(true)
+            textSize = 20f
+            letterSpacing = .16f
+            gravity = Gravity.CENTER
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(126, 137, 165))
+            setPadding(18, 12, 18, 12)
+            background = roundedBackground(Color.rgb(35, 43, 64), Color.rgb(108, 94, 164), 2)
+            filters = arrayOf(android.text.InputFilter.AllCaps(), android.text.InputFilter.LengthFilter(8))
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+        content.addView(codeInput, LinearLayout.LayoutParams(-1, 58))
+        content.addView(TextView(this).apply {
+            text = "Код состоит из 8 букв и цифр."
+            textSize = 12f
+            setTextColor(Color.rgb(145, 158, 187))
+            setPadding(2, 8, 0, 0)
+        })
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setView(content)
+            .setNegativeButton("Позже", null)
+            .setPositiveButton("Подключить", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (codeInput.text.toString().trim().length != 8) {
+                    codeInput.error = "Введите 8 символов"
+                    codeInput.requestFocus()
+                } else {
+                    dialog.dismiss()
+                    connect()
+                }
+            }
+            codeInput.requestFocus()
+        }
+        dialog.show()
+    }
+
+
