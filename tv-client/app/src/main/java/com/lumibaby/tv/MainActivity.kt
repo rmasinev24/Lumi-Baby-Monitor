@@ -602,7 +602,7 @@ class MainActivity : Activity() {
             val height = if (rotation == 90 || rotation == 270) frame.buffer.width else frame.buffer.height
             if (width > 0 && height > 0) {
                 videoAspectRatio = width.toFloat() / height.toFloat()
-                runOnUiThread { updateTextureVideoLayout() }
+                runOnUiThread { updateTextureVideoLayout(); applyPipSettingsIfOpen() }
             }
             textureRenderer?.onFrame(frame)
         } else {
