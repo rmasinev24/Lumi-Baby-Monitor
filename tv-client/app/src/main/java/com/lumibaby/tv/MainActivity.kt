@@ -943,7 +943,7 @@ class MainActivity : Activity() {
             appendLine("TV / Leanback: ${isTvDevice()}")
             appendLine("PiP system feature: ${hasPipSystemFeature()}")
             appendLine("PiP supported on this device: ${supportsTvPip()}")
-            appendLine("Overlay permission: ${if (Build.VERSION.SDK_INT >= 23) Settings.canDrawOverlays(this) else true}")
+            appendLine("Overlay permission: ${if (Build.VERSION.SDK_INT >= 23) Settings.canDrawOverlays(this@MainActivity) else true}")
             appendLine("Floating window active: ${floatingWindow != null}")
             appendLine("PiP platform rule: TV requires Android 14 / API 34+")
             appendLine("Connected: $connected · Video track: ${remoteVideo != null}")
