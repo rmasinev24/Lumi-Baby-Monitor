@@ -656,25 +656,40 @@ class MainActivity : Activity() {
     }
 
 
-    private fun supportsTvPip(): Boolean =
-        Build.VERSION.SDK_INT >= 34 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    // Android's public PiP API is available from Android 8.0 (API 26).
+    // Do not gate this on API 34 or FEATURE_PICTURE_IN_PICTURE: some Android TV
+    // firmwares expose the pinned stack without advertising that optional feature.
+    private fun supportsTvPip(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
 
     private fun enterLumiPip() {
-        if (!supportsTvPip()) { showStatus("Системный PiP не поддерживается этой версией Android TV."); return }
-        if (remoteVideo == null || textureView == null) { showStatus("Сначала подключите детскую камеру."); return }
+        if (!supportsTvPip()) {
+            showStatus("Для системного PiP требуется Android 8.0 или новее.")
+            return
+        }
+        if (remoteVideo == null || textureView == null) {
+            showStatus("Сначала подключите детскую камеру.")
+            return
+        }
         try {
             val ratio = videoAspectRatio.coerceIn(1.0f, 2.39f)
             val bounds = android.graphics.Rect()
-            textureView?.getGlobalVisibleRect(bounds)
-            val params = PictureInPictureParams.Builder()
+            val hasVisibleVideoBounds =
+                textureView?.getGlobalVisibleRect(bounds) == true && !bounds.isEmpty
+
+            val builder = PictureInPictureParams.Builder()
                 .setAspectRatio(Rational((ratio * 1000).toInt(), 1000))
-                .setSourceRectHint(bounds)
-                .setAutoEnterEnabled(false)
-                .build()
+            if (hasVisibleVideoBounds) {
+                builder.setSourceRectHint(bounds)
+            }
+
+            val params = builder.build()
             setPictureInPictureParams(params)
+            addDiagnostic("PiP: calling enterPictureInPictureMode · API=${Build.VERSION.SDK_INT}")
             val entered = enterPictureInPictureMode(params)
-            addDiagnostic("PiP requested · accepted=$entered · API=${Build.VERSION.SDK_INT}")
-            if (!entered) showStatus("Система отклонила переход в PiP.")
+            addDiagnostic("PiP: enterPictureInPictureMode returned $entered")
+            if (!entered) {
+                showStatus("Android не принял запрос PiP. Подробности — в диагностике.")
+            }
         } catch (error: Exception) {
             addDiagnostic("PiP error: ${error.javaClass.simpleName}: ${error.message}")
             showStatus("Не удалось открыть PiP: " + (error.message ?: "ошибка Android"))
@@ -683,6 +698,7 @@ class MainActivity : Activity() {
 
     override fun onPictureInPictureModeChanged(inPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(inPictureInPictureMode, newConfig)
+        addDiagnostic("PiP mode changed · inPictureInPictureMode=$inPictureInPictureMode") 
         header.visibility = if (inPictureInPictureMode) View.GONE else View.VISIBLE
         controls.visibility = if (inPictureInPictureMode) View.GONE else View.VISIBLE
         bottomStatusBar.visibility = if (inPictureInPictureMode) View.GONE else View.VISIBLE
