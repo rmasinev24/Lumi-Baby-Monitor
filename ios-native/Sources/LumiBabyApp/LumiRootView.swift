@@ -1,11 +1,10 @@
 import SwiftUI
-import LumiBabyCore
+import WebRTC
 
 private enum LumiTab: String, CaseIterable {
     case monitor = "Монитор"
     case events = "События"
     case settings = "Настройки"
-
     var symbol: String {
         switch self {
         case .monitor: "video.fill"
@@ -15,19 +14,17 @@ private enum LumiTab: String, CaseIterable {
     }
 }
 
-private enum DeviceRole: String, CaseIterable {
-    case parent = "Родитель"
-    case camera = "Детская камера"
-}
-
 struct LumiRootView: View {
+    @StateObject private var transport = LumiCloudflareTransport()
     @State private var selectedTab: LumiTab = .monitor
-    @State private var role: DeviceRole = .parent
-    @State private var pairingCode = ""
-    @State private var isMuted = false
-    @State private var talkEnabled = false
+    @State private var role: LumiRole = .parent
+    @State private var code = ""
+    @State private var quality = "720p"
+    @State private var errorMessage: String?
+    @State private var busy = false
+    @State private var showPairSheet = false
+    @State private var events: [String] = []
     @State private var nightVision = false
-    @State private var showingPairing = false
 
     private let background = Color(red: 0.035, green: 0.04, blue: 0.075)
 
@@ -37,7 +34,6 @@ struct LumiRootView: View {
             RadialGradient(colors: [Color.indigo.opacity(0.28), .clear],
                            center: .topTrailing, startRadius: 8, endRadius: 420)
                 .ignoresSafeArea()
-
             Group {
                 switch selectedTab {
                 case .monitor: monitorScreen
@@ -46,157 +42,178 @@ struct LumiRootView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom) {
-            HStack(spacing: 8) {
-                ForEach(LumiTab.allCases, id: \.self) { tab in
-                    Button {
-                        withAnimation(.snappy(duration: 0.25)) { selectedTab = tab }
-                    } label: {
-                        VStack(spacing: 5) {
-                            Image(systemName: tab.symbol).font(.system(size: 18, weight: .semibold))
-                            Text(tab.rawValue).font(.system(size: 10, weight: .medium))
-                        }
-                        .foregroundStyle(selectedTab == tab ? .white : .white.opacity(0.48))
-                        .frame(maxWidth: .infinity).padding(.vertical, 11)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 12).padding(.top, 8)
-            .background(.ultraThinMaterial)
+        .safeAreaInset(edge: .bottom) { tabBar }
+        .sheet(isPresented: $showPairSheet) { pairingSheet.presentationDetents([.medium, .large]) }
+        .alert("Не удалось выполнить действие", isPresented: Binding(
+            get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("Понятно", role: .cancel) { errorMessage = nil }
+        } message: { Text(errorMessage ?? "") }
+        .onChange(of: transport.status) { _, value in
+            events.insert("\(Date.now.formatted(date: .omitted, time: .shortened)) · \(value)", at: 0)
+            events = Array(events.prefix(40))
         }
-        .sheet(isPresented: $showingPairing) { pairingSheet.presentationDetents([.medium]) }
     }
 
     private var monitorScreen: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 20) {
                 header
-                Picker("Роль устройства", selection: $role) {
-                    ForEach(DeviceRole.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-
+                rolePicker
                 videoPanel
-
-                if role == .parent {
-                    HStack(spacing: 12) {
-                        controlButton("Звук", symbol: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                                      active: !isMuted) { isMuted.toggle() }
-                        controlButton("Разговор", symbol: "mic.fill", active: talkEnabled) {
-                            talkEnabled.toggle()
-                        }
-                        controlButton("Ночное видение", symbol: "moon.stars.fill", active: nightVision) {
-                            nightVision.toggle()
-                        }
+                if transport.isRunning {
+                    activeControls
+                    Button(role == .camera ? "Остановить камеру" : "Отключить монитор",
+                           systemImage: "stop.fill", role: .destructive) {
+                        Task { await transport.stop() }
                     }
-                    Button { showingPairing = true } label: {
-                        Label("Подключить детскую камеру", systemImage: "link")
-                            .font(.system(size: 15, weight: .semibold))
-                            .frame(maxWidth: .infinity).padding(.vertical, 17)
-                    }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.bordered).tint(.red).frame(maxWidth: .infinity)
                 } else {
-                    Button { showingPairing = true } label: {
-                        Label("Создать код подключения", systemImage: "qrcode")
+                    Button {
+                        runStart()
+                    } label: {
+                        Label(role == .camera ? "Запустить детскую камеру" : "Запустить родительский монитор",
+                              systemImage: "power")
                             .font(.system(size: 15, weight: .semibold))
-                            .frame(maxWidth: .infinity).padding(.vertical, 17)
+                            .frame(maxWidth: .infinity).padding(.vertical, 16)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).tint(.indigo).disabled(busy)
                 }
-
                 statusCard
+                if transport.isRunning {
+                    Button {
+                        showPairSheet = true
+                    } label: {
+                        Label(role == .camera ? "Код и QR подключения" : "Подключить детскую камеру",
+                              systemImage: "qrcode")
+                            .frame(maxWidth: .infinity).padding(.vertical, 13)
+                    }
+                    .buttonStyle(.glass)
+                }
+                Text("Для работы с PWA выберите в ней способ подключения «Через интернет / Cloudflare».")
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+                    .padding(.horizontal, 4)
             }
             .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 28)
         }
     }
 
     private var header: some View {
-        HStack(alignment: .center) {
+        HStack {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Lumi Baby").font(.system(size: 30, weight: .bold, design: .rounded))
                 Text("Ваш маленький мир под присмотром")
                     .font(.system(size: 12)).foregroundStyle(.white.opacity(0.55))
             }
             Spacer()
-            Image(systemName: "moon.zzz.fill")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(width: 46, height: 46)
-                .background(.ultraThinMaterial, in: Circle())
+            Image(systemName: "moon.zzz.fill").font(.system(size: 18))
+                .frame(width: 46, height: 46).background(.ultraThinMaterial, in: Circle())
         }
+    }
+
+    private var rolePicker: some View {
+        Picker("Роль устройства", selection: $role) {
+            Text("Родитель").tag(LumiRole.parent)
+            Text("Детская камера").tag(LumiRole.camera)
+        }
+        .pickerStyle(.segmented)
+        .disabled(transport.isRunning || busy)
     }
 
     private var videoPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label(role == .parent ? "Детская камера" : "Предпросмотр камеры",
-                      systemImage: "video.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                Label(role == .camera ? "Предпросмотр камеры" : "Видео с детской камеры",
+                      systemImage: "video.fill").font(.system(size: 14, weight: .semibold))
                 Spacer()
                 HStack(spacing: 6) {
-                    Circle().fill(Color.orange).frame(width: 6, height: 6)
-                    Text("НЕ ПОДКЛЮЧЕНО").font(.system(size: 9, weight: .bold))
-                        .tracking(0.8)
-                }.foregroundStyle(.white.opacity(0.7))
+                    Circle().fill(transport.isConnected ? .green : .orange).frame(width: 6, height: 6)
+                    Text(transport.isConnected ? "LIVE" : "ОЖИДАНИЕ")
+                        .font(.system(size: 9, weight: .bold)).tracking(0.8)
+                }.foregroundStyle(.white.opacity(0.75))
             }
-
             ZStack {
-                RoundedRectangle(cornerRadius: 26).fill(Color(red: 0.10, green: 0.11, blue: 0.17))
-                LinearGradient(colors: [.indigo.opacity(0.18), .clear],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .clipShape(RoundedRectangle(cornerRadius: 26))
-                VStack(spacing: 12) {
-                    Image(systemName: "moon.zzz")
-                        .font(.system(size: 38, weight: .light))
-                        .foregroundStyle(.white.opacity(0.7))
-                    Text(role == .parent ? "Ожидаем подключения" : "Камера готова к запуску")
-                        .font(.system(size: 15, weight: .semibold))
-                    Text(role == .parent
-                         ? "Введите код с устройства рядом с малышом"
-                         : "Разрешите доступ к камере и микрофону")
-                        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
-                        .multilineTextAlignment(.center)
+                RoundedRectangle(cornerRadius: 24).fill(Color(red: 0.10, green: 0.11, blue: 0.17))
+                if role == .camera, let track = transport.localVideoTrack {
+                    LumiVideoView(track: track).clipShape(RoundedRectangle(cornerRadius: 22))
+                } else if role == .parent, let track = transport.remoteVideoTrack {
+                    LumiVideoView(track: track).clipShape(RoundedRectangle(cornerRadius: 22))
+                } else {
+                    VStack(spacing: 12) {
+                        Image(systemName: "moon.zzz").font(.system(size: 38, weight: .light))
+                            .foregroundStyle(.white.opacity(0.7))
+                        Text(role == .camera ? "Камера готова к запуску" : "Ожидаем подключения")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text(role == .camera ? "Изображение появится после запуска камеры" :
+                             "Введите код с устройства рядом с малышом")
+                            .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                            .multilineTextAlignment(.center)
+                    }.padding(24)
                 }
-                .padding(24)
             }
             .aspectRatio(16/9, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 26))
             .overlay(RoundedRectangle(cornerRadius: 26).stroke(.white.opacity(0.08)))
         }
-        .padding(14)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 30))
+        .padding(14).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 30))
     }
 
-    private func controlButton(_ title: String, symbol: String, active: Bool,
-                               action: @escaping () -> Void) -> some View {
+    private var activeControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if role == .camera {
+                HStack(spacing: 10) {
+                    control("Микрофон", symbol: "mic.fill", active: transport.isCameraMicEnabled) {
+                        transport.setCameraMicrophone(!transport.isCameraMicEnabled)
+                    }
+                    control("Камера", symbol: "arrow.triangle.2.circlepath.camera", active: true) {
+                        perform { try transport.switchCamera() }
+                    }
+                    control("Фонарик", symbol: "flashlight.on.fill", active: transport.isTorchEnabled) {
+                        perform { try transport.setTorch(!transport.isTorchEnabled) }
+                    }
+                }
+            } else {
+                HStack(spacing: 10) {
+                    control("Разговор", symbol: "mic.fill", active: transport.isParentMicEnabled) {
+                        transport.setParentMicrophone(!transport.isParentMicEnabled)
+                    }
+                }
+            }
+            if role == .camera {
+                Picker("Качество видео", selection: $quality) {
+                    Text("480p").tag("480p")
+                    Text("720p").tag("720p")
+                    Text("1080p").tag("1080p")
+                }.pickerStyle(.segmented).onChange(of: quality) { _, value in transport.setQuality(value) }
+            }
+        }
+    }
+
+    private func control(_ title: String, symbol: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 9) {
+            VStack(spacing: 8) {
                 Image(systemName: symbol).font(.system(size: 18, weight: .semibold))
                 Text(title).font(.system(size: 10, weight: .medium))
             }
             .foregroundStyle(active ? .white : .white.opacity(0.5))
-            .frame(maxWidth: .infinity).padding(.vertical, 16)
+            .frame(maxWidth: .infinity).padding(.vertical, 14)
             .background(active ? Color.white.opacity(0.13) : Color.white.opacity(0.05),
-                        in: RoundedRectangle(cornerRadius: 20))
-        }
-        .buttonStyle(.plain)
+                        in: RoundedRectangle(cornerRadius: 18))
+        }.buttonStyle(.plain)
     }
 
     private var statusCard: some View {
         HStack(spacing: 12) {
-            Image(systemName: "wifi.slash").font(.system(size: 18))
-                .foregroundStyle(.orange).frame(width: 40, height: 40)
-                .background(.white.opacity(0.07), in: Circle())
+            Image(systemName: transport.isConnected ? "wifi" : "wifi.slash")
+                .font(.system(size: 18)).foregroundStyle(transport.isConnected ? .green : .orange)
+                .frame(width: 40, height: 40).background(.white.opacity(0.07), in: Circle())
             VStack(alignment: .leading, spacing: 3) {
-                Text("Ожидание соединения").font(.system(size: 13, weight: .semibold))
-                Text("Видео и аудио появятся после сопряжения устройств")
+                Text(transport.status).font(.system(size: 13, weight: .semibold))
+                Text("Cloudflare Realtime · защищённый WebRTC")
                     .font(.system(size: 10)).foregroundStyle(.white.opacity(0.48))
             }
             Spacer()
-        }
-        .padding(15).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        }.padding(15).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
     }
 
     private var pairingSheet: some View {
@@ -205,23 +222,55 @@ struct LumiRootView: View {
             Text(role == .parent ? "Подключение камеры" : "Код сопряжения")
                 .font(.system(size: 23, weight: .bold, design: .rounded))
             Text(role == .parent
-                 ? "Введите временный код, показанный на детской камере."
-                 : "После запуска трансляции код появится здесь.")
+                 ? "Введите временный код с детской камеры PWA или другого Lumi Baby."
+                 : "Покажите этот код родительскому монитору. Код действует пять минут.")
                 .font(.system(size: 13)).foregroundStyle(.white.opacity(0.6))
             if role == .parent {
-                TextField("8-значный код", text: $pairingCode)
+                TextField("8-значный код", text: $code)
                     .textInputAutocapitalization(.characters).autocorrectionDisabled()
                     .font(.system(size: 22, weight: .bold, design: .monospaced))
                     .padding(16).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+                    .onChange(of: code) { _, value in
+                        code = String(PairingCode.normalize(value).filter { $0.isLetter || $0.isNumber }.prefix(8))
+                    }
+                Button {
+                    Task {
+                        busy = true
+                        do {
+                            try await transport.connect(code: code)
+                            showPairSheet = false
+                        } catch { errorMessage = error.localizedDescription }
+                        busy = false
+                    }
+                } label: {
+                    if busy { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12) }
+                    else { Text("Подключиться").frame(maxWidth: .infinity).padding(.vertical, 12) }
+                }
+                .buttonStyle(.borderedProminent).tint(.indigo).disabled(busy || !PairingCode.isValid(code))
             } else {
-                Text("ABCDEFG2").font(.system(size: 27, weight: .bold, design: .monospaced))
+                Text(transport.pairingCode ?? "Нажмите «Создать код»")
+                    .font(.system(size: 27, weight: .bold, design: .monospaced))
                     .tracking(5).frame(maxWidth: .infinity).padding(18)
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+                Button {
+                    Task {
+                        busy = true
+                        do { try await transport.createPairingCode() }
+                        catch { errorMessage = error.localizedDescription }
+                        busy = false
+                    }
+                } label: {
+                    Label("Создать код подключения", systemImage: "qrcode")
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                }
+                .buttonStyle(.borderedProminent).tint(.indigo).disabled(busy || transport.pairingCode != nil)
+                if transport.pairingCode != nil {
+                    ShareLink(item: transport.pairingCode ?? "") {
+                        Label("Поделиться кодом", systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    }.buttonStyle(.bordered)
+                }
             }
-            Button(role == .parent ? "Продолжить" : "Запустить камеру") {
-                showingPairing = false
-            }
-            .buttonStyle(.borderedProminent).frame(maxWidth: .infinity)
             Spacer(minLength: 0)
         }
         .padding(24).padding(.top, 12)
@@ -229,34 +278,75 @@ struct LumiRootView: View {
     }
 
     private var eventsScreen: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("События").font(.system(size: 30, weight: .bold, design: .rounded))
-            Text("Здесь будет история активности камеры.")
-                .font(.system(size: 13)).foregroundStyle(.white.opacity(0.55))
-            ContentUnavailableView("Пока нет событий",
-                                   systemImage: "waveform.path",
-                                   description: Text("События появятся после подключения камеры."))
-            Spacer()
-        }.padding(22).padding(.top, 18)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("События").font(.system(size: 30, weight: .bold, design: .rounded))
+                if events.isEmpty {
+                    ContentUnavailableView("Пока нет событий", systemImage: "waveform.path",
+                                           description: Text("Здесь будет история подключений и состояния камеры."))
+                } else {
+                    ForEach(Array(events.enumerated()), id: \.offset) { _, event in
+                        Label(event, systemImage: "circle.fill")
+                            .font(.system(size: 12)).padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                }
+            }.padding(22).padding(.top, 18)
+        }
     }
 
     private var settingsScreen: some View {
         Form {
-            Section("Устройство") {
-                LabeledContent("Приложение", value: "Lumi Baby")
-                LabeledContent("Версия PWA", value: "1.0.36")
-                LabeledContent("Нативная версия", value: "Разработка")
+            Section("Приложение") {
+                LabeledContent("Название", value: "Lumi Baby")
+                LabeledContent("Версия", value: "1.0.0 (первый кандидат)")
+                LabeledContent("Минимальная iOS", value: "17.0")
             }
-            Section("Видео и звук") {
-                Toggle("Ночное видение", isOn: $nightVision)
-                Toggle("Микрофон родителя", isOn: $talkEnabled)
+            Section("Подключение") {
+                LabeledContent("Транспорт", value: "Cloudflare Realtime")
+                LabeledContent("Код сопряжения", value: "8 символов · 5 минут")
+                Text("Для сопряжения с PWA включите в ней режим «Через интернет / Cloudflare».")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            Section {
+            Section("Приватность и безопасность") {
+                Text("Камера и микрофон включаются только после вашего действия. Микрофоны по умолчанию выключены. Код сопряжения временный.")
+                    .font(.footnote).foregroundStyle(.secondary)
                 Text("Lumi Baby — дополнительное средство наблюдения, а не замена присмотру взрослого.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(background)
+        .scrollContentBackground(.hidden).background(background)
+    }
+
+    private var tabBar: some View {
+        HStack(spacing: 8) {
+            ForEach(LumiTab.allCases, id: \.self) { tab in
+                Button {
+                    withAnimation(.snappy(duration: 0.25)) { selectedTab = tab }
+                } label: {
+                    VStack(spacing: 5) {
+                        Image(systemName: tab.symbol).font(.system(size: 18, weight: .semibold))
+                        Text(tab.rawValue).font(.system(size: 10, weight: .medium))
+                    }
+                    .foregroundStyle(selectedTab == tab ? .white : .white.opacity(0.48))
+                    .frame(maxWidth: .infinity).padding(.vertical, 11)
+                }.buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12).padding(.top, 8).background(.ultraThinMaterial)
+    }
+
+    private func runStart() {
+        busy = true
+        Task {
+            do { try await transport.start(role: role); showPairSheet = true }
+            catch { errorMessage = error.localizedDescription }
+            busy = false
+        }
+    }
+
+    private func perform(_ action: () throws -> Void) {
+        do { try action() } catch { errorMessage = error.localizedDescription }
     }
 }
