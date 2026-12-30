@@ -53,6 +53,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     @Published private(set) var isTorchEnabled = false
     @Published private(set) var controlChannelReady = false
     @Published private(set) var isRemoteCameraMicEnabled = false
+    @Published private(set) var isScreenDimmed = false
 
     private let workerURL = URL(string: "https://lumi-baby-sfu.rmasinev24.workers.dev")!
     private let factory: RTCPeerConnectionFactory
@@ -177,6 +178,12 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     func remoteSetTorch(_ enabled: Bool) {
         _ = sendControl(["type": "torch", "enabled": enabled])
     }
+    func remoteSetScreenDimmed(_ enabled: Bool) {
+        _ = sendControl(["type": "screen-dim", "enabled": enabled])
+    }
+    func setScreenDimmed(_ enabled: Bool) {
+        isScreenDimmed = enabled
+    }
 
     func setCameraMicrophone(_ enabled: Bool) {
         audioTrack?.isEnabled = enabled
@@ -263,6 +270,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         isParentMicEnabled = false
         isTorchEnabled = false
         isRemoteCameraMicEnabled = false
+        isScreenDimmed = false
         controlChannelReady = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         status = "Отключено"
@@ -432,6 +440,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         case "quality": setQuality(message["value"] as? String ?? "720p")
         case "mic": setCameraMicrophone(message["enabled"] as? Bool ?? false)
         case "torch": try? setTorch(message["enabled"] as? Bool ?? false)
+        case "screen-dim": setScreenDimmed(message["enabled"] as? Bool ?? false)
         default: break
         }
     }
