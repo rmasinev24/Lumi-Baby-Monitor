@@ -17,6 +17,7 @@ private enum LumiTab: String, CaseIterable {
 
 struct LumiRootView: View {
     @StateObject private var transport = LumiCloudflareTransport()
+    @StateObject private var pipManager = LumiPiPManager()
     @State private var selectedTab: LumiTab = .monitor
     @State private var role: LumiRole = .parent
     @State private var connectionMode: LumiConnectionMode = .direct
@@ -64,6 +65,9 @@ struct LumiRootView: View {
         )) {
             Button("Понятно", role: .cancel) { errorMessage = nil }
         } message: { Text(errorMessage ?? "") }
+        .onChange(of: transport.remoteVideoTrackID) { _, _ in
+            pipManager.attach(transport.remoteVideoTrack)
+        }
         .onChange(of: transport.status) { _, value in
             events.insert("\(Date.now.formatted(date: .omitted, time: .shortened)) · \(value)", at: 0)
             events = Array(events.prefix(40))
@@ -186,6 +190,12 @@ struct LumiRootView: View {
             .aspectRatio(16/9, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 26))
             .overlay(RoundedRectangle(cornerRadius: 26).stroke(.white.opacity(0.08)))
+            if role == .parent {
+                LumiPiPHostView(displayLayer: pipManager.displayLayer)
+                    .frame(width: 320, height: 180)
+                    .opacity(0.001)
+                    .allowsHitTesting(false)
+            }
         }
         .padding(14).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 30))
     }
@@ -215,6 +225,9 @@ struct LumiRootView: View {
                     control("Разговор", symbol: "mic.fill", active: transport.isParentMicEnabled) {
                         transport.setParentMicrophone(!transport.isParentMicEnabled)
                     }
+                    control("PiP", symbol: "pip", active: pipManager.isActive) {
+                        pipManager.start()
+                    }.disabled(!pipManager.isPossible)
                     if connectionMode == .direct && transport.controlChannelReady {
                         control("Микрофон камеры", symbol: "mic.badge.plus", active: transport.isRemoteCameraMicEnabled) {
                             transport.toggleRemoteCameraMic()
