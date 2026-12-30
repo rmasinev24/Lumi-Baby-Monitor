@@ -17,7 +17,7 @@ final class PairingCodeTests: XCTestCase {
     }
 
     func testGeneratesEightCharactersFromPwaAlphabet() {
-        let code = PairingCode.generate(using: Array(0...7).map(UInt8.init))
+        let code = PairingCode.generate(using: Array(0...7).map { UInt8($0) })
         XCTAssertEqual(code.count, 8)
         XCTAssertTrue(PairingCode.isValid(code))
     }
