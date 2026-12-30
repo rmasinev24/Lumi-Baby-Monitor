@@ -13,6 +13,7 @@ final class LumiPiPManager: NSObject, ObservableObject {
 
     let displayLayer = AVSampleBufferDisplayLayer()
     private var controller: AVPictureInPictureController?
+    private var possibleObservation: NSKeyValueObservation?
     private weak var videoTrack: RTCVideoTrack?
     private var isPaused = false
 
@@ -30,6 +31,9 @@ final class LumiPiPManager: NSObject, ObservableObject {
         controller = AVPictureInPictureController(contentSource: source)
         controller?.delegate = self
         controller?.canStartPictureInPictureAutomaticallyFromInline = true
+        possibleObservation = controller?.observe(\\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] controller, _ in
+            Task { @MainActor in self?.isPossible = controller.isPictureInPicturePossible }
+        }
     }
 
     func attach(_ track: RTCVideoTrack?) {
@@ -117,10 +121,6 @@ extension LumiPiPManager: AVPictureInPictureControllerDelegate {
         isActive = false
     }
 
-    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
-                                    isPictureInPicturePossibleDidChange isPictureInPicturePossible: Bool) {
-        isPossible = isPictureInPicturePossible
-    }
 }
 
 extension LumiPiPManager: AVPictureInPictureSampleBufferPlaybackDelegate {
@@ -141,10 +141,7 @@ extension LumiPiPManager: AVPictureInPictureSampleBufferPlaybackDelegate {
                                     didTransitionToRenderSize newRenderSize: CMVideoDimensions) {}
 
     func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
-                                    skipByInterval skipInterval: CMTime,
-                                    completionHandler: @escaping () -> Void) {
-        completionHandler()
-    }
+                                    skipByInterval skipInterval: CMTime) async {}
 
     func pictureInPictureControllerShouldProhibitBackgroundAudioPlayback(_ pictureInPictureController: AVPictureInPictureController) -> Bool {
         false
