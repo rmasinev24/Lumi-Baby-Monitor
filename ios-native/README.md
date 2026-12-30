@@ -13,6 +13,8 @@ Native SwiftUI application for Lumi Baby Monitor. This project lives in the `ios
 - Parent-to-camera DataChannel commands in Direct mode: camera flip, quality, child microphone, and torch.
 - Camera quality presets (480p / 720p / 1080p), camera switching, torch control, local night-vision preview enhancement.
 - Temporary 8-character pairing code, five-minute expiry, share sheet.
+- Native Picture in Picture for incoming WebRTC video using AVSampleBufferDisplayLayer.
+- Local and native-to-native remote screen dim controls.
 - Audio background mode for ongoing parent-side audio playback where iOS permits it.
 - Unit tests for pairing-code validation and generation.
 
@@ -29,8 +31,8 @@ The pairing code is temporary and is not an account credential. The Metered key 
 
 This is a working implementation candidate, not a signed or device-validated App Store release. The following items still require implementation and/or physical-device validation before declaring 1.0.0 stable:
 
-- Native Picture in Picture.
-- Remote screen-dim control parity.
+- Physical-device verification of Picture in Picture across Home / lock-screen transitions.
+- Remote screen-dim control parity with the PWA and Cloudflare transport.
 - Verified child-camera operation while the app is backgrounded or the screen is locked. iOS may suspend camera capture when the app is not active; the audio background entitlement does not guarantee background video.
 - Persistent event history and automated cry / motion detection.
 - End-to-end tests against a real PWA camera and a second iPhone on Wi-Fi and cellular networks.
