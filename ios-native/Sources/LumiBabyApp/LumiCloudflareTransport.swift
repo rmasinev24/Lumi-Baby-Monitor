@@ -168,7 +168,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     func switchCamera() throws {
         guard let capturer, let current = activeCamera else { return }
         let position: AVCaptureDevice.Position = current.position == .front ? .back : .front
-        guard let next = AVCaptureDevice.devices(for: .video).first(where: { $0.position == position }),
+        guard let next = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == position }),
               let format = RTCCameraVideoCapturer.supportedFormats(for: next).last else {
             throw LumiTransportError.noCamera
         }
@@ -252,8 +252,8 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     }
 
     private func startLocalCamera(peer: RTCPeerConnection) throws {
-        guard let device = AVCaptureDevice.devices(for: .video).first(where: { $0.position == .back })
-                ?? AVCaptureDevice.devices(for: .video).first else { throw LumiTransportError.noCamera }
+        guard let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == .back })
+                ?? RTCCameraVideoCapturer.captureDevices().first else { throw LumiTransportError.noCamera }
         let source = factory.videoSource()
         let capturer = RTCCameraVideoCapturer(delegate: source)
         guard let format = RTCCameraVideoCapturer.supportedFormats(for: device).max(by: {
@@ -300,6 +300,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
             throw LumiTransportError.invalidResponse("Cloudflare не вернул SDP-ответ публикации.")
         }
         try await setRemote(answer, peer: peer)
+        updateRemoteVideoTrack(from: peer)
 
         status = "Публикуем медиа и ожидаем второе устройство…"
         for _ in 0..<60 {
@@ -310,6 +311,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
                     throw LumiTransportError.invalidResponse("Cloudflare не вернул SDP-предложение подписки.")
                 }
                 try await setRemote(sfuOffer, peer: peer)
+                updateRemoteVideoTrack(from: peer)
                 let sfuAnswer = try await makeAnswer(peer)
                 try await setLocal(sfuAnswer, peer: peer)
                 try await waitForICE(peer)
@@ -354,6 +356,12 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
               let type = object["type"] as? String,
               let sdp = object["sdp"] as? String else { return nil }
         return RTCSessionDescription(type: type == "offer" ? .offer : .answer, sdp: sdp)
+    }
+
+    private func updateRemoteVideoTrack(from peer: RTCPeerConnection) {
+        if let track = peer.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first {
+            remoteVideoTrack = track
+        }
     }
 
     private func makeOffer(_ peer: RTCPeerConnection) async throws -> RTCSessionDescription {
@@ -421,7 +429,11 @@ private final class ICEGatheringWaiterRegistry {
 
 extension LumiCloudflareTransport: RTCPeerConnectionDelegate {
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
-    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
+        if let track = stream.videoTracks.first {
+            Task { @MainActor in self.remoteVideoTrack = track }
+        }
+    }
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
     nonisolated func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
