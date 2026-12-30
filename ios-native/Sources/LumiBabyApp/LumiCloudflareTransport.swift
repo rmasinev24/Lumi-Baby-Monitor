@@ -543,6 +543,9 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         request.httpMethod = "POST"
         request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // The existing Worker intentionally accepts only the published PWA origin.
+        // Native URLSession requests must send that same allow-listed Origin explicitly.
+        request.setValue("https://rmasinev24.github.io", forHTTPHeaderField: "Origin")
         request.setValue(code, forHTTPHeaderField: "X-Lumi-Pair-Code")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
