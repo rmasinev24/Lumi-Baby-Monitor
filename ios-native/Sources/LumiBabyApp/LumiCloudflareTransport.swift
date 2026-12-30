@@ -3,6 +3,7 @@ import AVFoundation
 import CoreMedia
 import Combine
 import WebRTC
+import LumiBabyCore
 
 enum LumiConnectionMode: String, CaseIterable, Identifiable {
     case direct
@@ -202,7 +203,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         }
         try device.lockForConfiguration()
         defer { device.unlockForConfiguration() }
-        if enabled { try device.setTorchModeOn(level: device.maxAvailableTorchLevel) } else { device.torchMode = .off }
+        if enabled { try device.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel) } else { device.torchMode = .off }
         isTorchEnabled = enabled
     }
 
@@ -253,7 +254,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         controlChannel = nil
         controlChannelReady = false
         pendingRemoteCandidates.removeAll()
-        capturer?.stopCapture()
+        await capturer?.stopCapture()
         capturer = nil
         activeCamera = nil
         cameraSource = nil
@@ -506,7 +507,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         try await waitForICE(peer)
         var tracks: [[String: Any]] = []
         for transceiver in peer.transceivers {
-            guard let mid = transceiver.mid else { continue }
+            let mid = transceiver.mid
             let kind = transceiver.sender.track?.kind
             let name = role == .camera ? (kind == "video" ? "camera-video" : "camera-audio") : "parent-audio"
             tracks.append(["location": "local", "mid": mid, "trackName": name])
@@ -610,7 +611,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     }
 
     private func setLocal(_ description: RTCSessionDescription, peer: RTCPeerConnection) async throws {
-        try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             peer.setLocalDescription(description) { error in
                 if let error { continuation.resume(throwing: error) }
                 else { continuation.resume() }
@@ -619,7 +620,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     }
 
     private func setRemote(_ description: RTCSessionDescription, peer: RTCPeerConnection) async throws {
-        try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             peer.setRemoteDescription(description) { error in
                 if let error { continuation.resume(throwing: error) }
                 else { continuation.resume() }
