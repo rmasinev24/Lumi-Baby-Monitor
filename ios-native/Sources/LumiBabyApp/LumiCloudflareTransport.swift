@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import CoreMedia
 import Combine
 import WebRTC
 
@@ -193,7 +194,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         }
         try device.lockForConfiguration()
         defer { device.unlockForConfiguration() }
-        if enabled { try device.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel) } else { device.torchMode = .off }
+        if enabled { try device.setTorchModeOn(level: device.maxAvailableTorchLevel) } else { device.torchMode = .off }
         isTorchEnabled = enabled
     }
 
