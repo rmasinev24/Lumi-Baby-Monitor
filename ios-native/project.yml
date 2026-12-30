@@ -37,8 +37,9 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: "Lumi Baby"
         INFOPLIST_KEY_NSCameraUsageDescription: "Lumi Baby использует камеру этого устройства в режиме детской камеры."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Lumi Baby использует микрофон для передачи звука и двусторонней связи."
-        INFOPLIST_KEY_UIBackgroundModes: "audio"
         GENERATE_INFOPLIST_FILE: YES
+    info:
+      path: Sources/LumiBabyApp/Info.plist
   LumiBabyCoreTests:
     type: bundle.unit-test
     platform: iOS
