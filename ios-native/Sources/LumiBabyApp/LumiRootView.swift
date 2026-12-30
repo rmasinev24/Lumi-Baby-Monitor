@@ -88,13 +88,16 @@ struct LumiRootView: View {
                     Button {
                         showPairSheet = true
                     } label: {
-                        Label(role == .camera ? "Код и QR подключения" : "Подключить детскую камеру",
-                              systemImage: "qrcode")
+                        Label(role == .camera ? "Код подключения" : "Подключить детскую камеру",
+                              systemImage: "link")
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
                     }
                     .buttonStyle(.bordered)
                 }
-                Text("Для работы с PWA выберите в ней способ подключения «Через интернет / Cloudflare».")
+                Text(connectionMode == .direct
+                    ? "Direct: оба устройства должны быть в одной Wi‑Fi сети. В PWA выберите Direct."
+                    : "Cloudflare: работает через интернет. Выберите такой же режим в PWA.")
+                    
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
                     .padding(.horizontal, 4)
             }
