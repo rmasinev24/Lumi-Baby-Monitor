@@ -207,7 +207,7 @@ struct LumiRootView: View {
     private var activeControls: some View {
         VStack(alignment: .leading, spacing: 12) {
             if role == .camera {
-                HStack(spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                     control("Микрофон", symbol: "mic.fill", active: transport.isCameraMicEnabled) {
                         transport.setCameraMicrophone(!transport.isCameraMicEnabled)
                     }
@@ -225,7 +225,7 @@ struct LumiRootView: View {
                     }
                 }
             } else {
-                HStack(spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                     control("Разговор", symbol: "mic.fill", active: transport.isParentMicEnabled) {
                         transport.setParentMicrophone(!transport.isParentMicEnabled)
                     }
