@@ -3,6 +3,13 @@ import AVFoundation
 import Combine
 import WebRTC
 
+enum LumiConnectionMode: String, CaseIterable, Identifiable {
+    case direct
+    case cloudflare
+    var id: String { rawValue }
+    var title: String { self == .direct ? "Direct · Wi‑Fi" : "Cloudflare · Интернет" }
+}
+
 enum LumiRole: String, CaseIterable, Identifiable {
     case camera
     case parent
@@ -43,6 +50,8 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     @Published private(set) var isCameraMicEnabled = false
     @Published private(set) var isParentMicEnabled = false
     @Published private(set) var isTorchEnabled = false
+    @Published private(set) var controlChannelReady = false
+    @Published private(set) var isRemoteCameraMicEnabled = false
 
     private let workerURL = URL(string: "https://lumi-baby-sfu.rmasinev24.workers.dev")!
     private let factory: RTCPeerConnectionFactory
@@ -56,6 +65,9 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     private var role: LumiRole = .parent
     private var manuallyStopped = false
     private var expiryTask: Task<Void, Never>?
+    private var signalling: MeteredSignallingClient?
+    private var controlChannel: RTCDataChannel?
+    private var pendingRemoteCandidates: [RTCIceCandidate] = []
 
     override init() {
         RTCInitializeSSL()
@@ -96,7 +108,11 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         status = role == .camera ? "Камера запущена. Создайте код подключения." : "Монитор готов. Введите код детской камеры."
     }
 
-    func createPairingCode() async throws {
+    func createPairingCode(mode: LumiConnectionMode = .direct) async throws {
+        if mode == .direct {
+            try await createDirectPairingCode()
+            return
+        }
         guard role == .camera, isRunning else { throw LumiTransportError.invalidResponse("Сначала запустите детскую камеру.") }
         let code = PairingCode.generate(using: (0..<8).map { _ in UInt8.random(in: 0...255) })
         pairingCode = code
@@ -126,7 +142,11 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         }
     }
 
-    func connect(code rawCode: String) async throws {
+    func connect(code rawCode: String, mode: LumiConnectionMode = .direct) async throws {
+        if mode == .direct {
+            try await connectDirect(code: rawCode)
+            return
+        }
         let code = PairingCode.normalize(rawCode)
         guard PairingCode.isValid(code) else {
             throw LumiTransportError.invalidResponse("Введите действующий 8-значный код.")
@@ -143,6 +163,18 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         } catch {
             throw error
         }
+    }
+
+    func toggleRemoteCameraMic() {
+        let next = !isRemoteCameraMicEnabled
+        guard sendControl(["type": "mic", "enabled": next]) else { return }
+        isRemoteCameraMicEnabled = next
+    }
+
+    func remoteSwitchCamera() { _ = sendControl(["type": "flip"]) }
+    func remoteSetQuality(_ value: String) { _ = sendControl(["type": "quality", "value": value]) }
+    func remoteSetTorch(_ enabled: Bool) {
+        _ = sendControl(["type": "torch", "enabled": enabled])
     }
 
     func setCameraMicrophone(_ enabled: Bool) {
@@ -203,9 +235,15 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         manuallyStopped = true
         expiryTask?.cancel()
         expiryTask = nil
-        if let code = pairingCode {
+        if let code = pairingCode, signalling == nil {
             try? await request("/api/room/leave", code: code, body: ["role": role.rawValue])
         }
+        signalling?.close()
+        signalling = nil
+        controlChannel?.close()
+        controlChannel = nil
+        controlChannelReady = false
+        pendingRemoteCandidates.removeAll()
         capturer?.stopCapture()
         capturer = nil
         activeCamera = nil
@@ -224,6 +262,169 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         isParentMicEnabled = false
         isTorchEnabled = false
         status = "Отключено"
+    }
+
+    private func createDirectPairingCode() async throws {
+        guard role == .camera, isRunning else {
+            throw LumiTransportError.invalidResponse("Сначала запустите детскую камеру.")
+        }
+        let code = PairingCode.generate(using: (0..<8).map { _ in UInt8.random(in: 0...255) })
+        pairingCode = code
+        let client = MeteredSignallingClient()
+        client.onMessage = { [weak self] message in
+            Task { @MainActor in await self?.handleDirectSignal(message) }
+        }
+        signalling = client
+        status = "Подключаемся к серверу сигнализации…"
+        do {
+            try await client.connect(channel: "lumi-room-\\(code)")
+            status = "Код готов. Ожидаем родительский монитор."
+            expiryTask?.cancel()
+            expiryTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(300))
+                guard let self, !self.isConnected else { return }
+                await self.stop()
+                self.status = "Срок действия кода истёк. Создайте новый."
+            }
+        } catch {
+            client.close()
+            signalling = nil
+            pairingCode = nil
+            throw error
+        }
+    }
+
+    private func connectDirect(code rawCode: String) async throws {
+        let code = PairingCode.normalize(rawCode)
+        guard PairingCode.isValid(code) else {
+            throw LumiTransportError.invalidResponse("Введите действующий 8-значный код.")
+        }
+        guard role == .parent, isRunning else {
+            throw LumiTransportError.invalidResponse("Сначала запустите родительский монитор.")
+        }
+        pairingCode = code
+        let client = MeteredSignallingClient()
+        client.onMessage = { [weak self] message in
+            Task { @MainActor in await self?.handleDirectSignal(message) }
+        }
+        signalling = client
+        status = "Подключаемся к детской камере…"
+        do {
+            try await client.connect(channel: "lumi-room-\\(code)")
+            try await client.publish(["type": "parent-join", "session": code])
+            status = "Запрос отправлен. Ожидаем видеопоток…"
+        } catch {
+            client.close()
+            signalling = nil
+            pairingCode = nil
+            throw error
+        }
+    }
+
+    private func sendDirectSignal(_ payload: [String: Any]) async throws {
+        guard let signalling, let pairingCode else { throw LumiTransportError.stopped }
+        var message = payload
+        message["session"] = pairingCode
+        try await signalling.publish(message)
+    }
+
+    private func handleDirectSignal(_ data: [String: Any]) async {
+        guard let pairingCode, (data["session"] as? String) == pairingCode,
+              let type = data["type"] as? String else { return }
+        do {
+            switch type {
+            case "parent-join":
+                guard role == .camera, let peer else { return }
+                let config = RTCDataChannelConfiguration()
+                if let channel = peer.dataChannel(forLabel: "lumi-control", configuration: config) {
+                    setControlChannel(channel)
+                }
+                let offer = try await makeOffer(peer)
+                try await setLocal(offer, peer: peer)
+                try await waitForICE(peer)
+                try await sendDirectSignal([
+                    "type": "offer",
+                    "description": ["type": "offer", "sdp": peer.localDescription?.sdp ?? offer.sdp]
+                ])
+                status = "Предложение отправлено. Устанавливаем прямое соединение…"
+            case "offer":
+                guard role == .parent, let peer,
+                      let offer = description(from: data["description"]) else { return }
+                try await setRemote(offer, peer: peer)
+                await drainDirectCandidates()
+                let answer = try await makeAnswer(peer)
+                try await setLocal(answer, peer: peer)
+                try await waitForICE(peer)
+                try await sendDirectSignal([
+                    "type": "answer",
+                    "description": ["type": "answer", "sdp": peer.localDescription?.sdp ?? answer.sdp]
+                ])
+                status = "Ответ отправлен. Подключаемся к детскому блоку…"
+            case "answer":
+                guard role == .camera, let peer,
+                      let answer = description(from: data["description"]) else { return }
+                try await setRemote(answer, peer: peer)
+                await drainDirectCandidates()
+                status = "Ответ получен. Устанавливаем прямое соединение…"
+            case "ice-candidate":
+                guard let candidateData = data["candidate"] as? [String: Any],
+                      let sdp = candidateData["candidate"] as? String,
+                      let line = candidateData["sdpMLineIndex"] as? NSNumber else { return }
+                let candidate = RTCIceCandidate(sdp: sdp,
+                                                sdpMLineIndex: line.int32Value,
+                                                sdpMid: candidateData["sdpMid"] as? String)
+                if let peer, peer.remoteDescription != nil {
+                    peer.add(candidate) { _ in }
+                } else {
+                    pendingRemoteCandidates.append(candidate)
+                }
+            case "signalling-error":
+                status = data["message"] as? String ?? "Ошибка сигнализации."
+            default:
+                break
+            }
+        } catch {
+            status = "Ошибка сопряжения: \\(error.localizedDescription)"
+        }
+    }
+
+    private func drainDirectCandidates() async {
+        guard let peer, peer.remoteDescription != nil else { return }
+        let candidates = pendingRemoteCandidates
+        pendingRemoteCandidates.removeAll()
+        for candidate in candidates {
+            await withCheckedContinuation { continuation in
+                peer.add(candidate) { _ in continuation.resume() }
+            }
+        }
+    }
+
+    private func setControlChannel(_ channel: RTCDataChannel) {
+        controlChannel = channel
+        channel.delegate = self
+        controlChannelReady = channel.readyState == .open
+    }
+
+    private func sendControl(_ payload: [String: Any]) -> Bool {
+        guard let channel = controlChannel, channel.readyState == .open,
+              let data = try? JSONSerialization.data(withJSONObject: payload) else {
+            status = "Канал управления ещё не готов."
+            return false
+        }
+        return channel.sendData(RTCDataBuffer(data: data, isBinary: false))
+    }
+
+    private func handleControlData(_ data: Data) {
+        guard role == .camera,
+              let message = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let type = message["type"] as? String else { return }
+        switch type {
+        case "flip": try? switchCamera()
+        case "quality": setQuality(message["value"] as? String ?? "720p")
+        case "mic": setCameraMicrophone(message["enabled"] as? Bool ?? false)
+        case "torch": try? setTorch(message["enabled"] as? Bool ?? false)
+        default: break
+        }
     }
 
     private func configureAudioSession() throws {
@@ -429,9 +630,25 @@ extension LumiCloudflareTransport: RTCPeerConnectionDelegate {
         }
     }
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
-    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
+        Task { @MainActor in
+            guard let signalling = self.signalling, let session = self.pairingCode else { return }
+            let payload: [String: Any] = [
+                "type": "ice-candidate",
+                "session": session,
+                "candidate": [
+                    "candidate": candidate.sdp,
+                    "sdpMid": candidate.sdpMid ?? "",
+                    "sdpMLineIndex": candidate.sdpMLineIndex
+                ]
+            ]
+            try? await signalling.publish(payload)
+        }
+    }
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
-    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {
+        Task { @MainActor in self.setControlChannel(dataChannel) }
+    }
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {}
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {
         if let track = rtpReceiver.track as? RTCVideoTrack {
