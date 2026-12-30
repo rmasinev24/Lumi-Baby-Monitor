@@ -261,6 +261,9 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         isCameraMicEnabled = false
         isParentMicEnabled = false
         isTorchEnabled = false
+        isRemoteCameraMicEnabled = false
+        controlChannelReady = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         status = "Отключено"
     }
 
