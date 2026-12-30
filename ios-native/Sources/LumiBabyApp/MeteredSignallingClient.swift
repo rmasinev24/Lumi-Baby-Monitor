@@ -20,12 +20,14 @@ final class MeteredSignallingClient {
     private var socket: URLSessionWebSocketTask?
     private var receiveTask: Task<Void, Never>?
     private var welcomeContinuation: CheckedContinuation<Void, Error>?
+    private var didWelcome = false
     private var pending: [String: CheckedContinuation<Void, Error>] = [:]
     private var channel: String?
     var onMessage: (([String: Any]) -> Void)?
 
     func connect(channel: String) async throws {
         self.channel = channel
+        didWelcome = false
         var components = URLComponents(string: "wss://rms.metered.ca/v1")!
         components.queryItems = [URLQueryItem(name: "key", value: apiKey)]
         let task = URLSession.shared.webSocketTask(with: components.url!)
@@ -37,7 +39,8 @@ final class MeteredSignallingClient {
         }
 
         try await withCheckedThrowingContinuation { continuation in
-            welcomeContinuation = continuation
+            if didWelcome { continuation.resume() }
+            else { welcomeContinuation = continuation }
         }
 
         try await request([
@@ -105,6 +108,7 @@ final class MeteredSignallingClient {
 
                 switch type {
                 case "welcome":
+                    didWelcome = true
                     welcomeContinuation?.resume()
                     welcomeContinuation = nil
                 case "ack":
