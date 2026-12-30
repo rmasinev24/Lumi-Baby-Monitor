@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import Combine
 import WebRTC
 
 enum LumiRole: String, CaseIterable, Identifiable {
@@ -47,6 +48,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     private let factory: RTCPeerConnectionFactory
     private var peer: RTCPeerConnection?
     private var capturer: RTCCameraVideoCapturer?
+    private var activeCamera: AVCaptureDevice?
     private var cameraSource: RTCVideoSource?
     private var audioTrack: RTCAudioTrack?
     private var videoSender: RTCRtpSender?
@@ -149,13 +151,12 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         }
         try device.lockForConfiguration()
         defer { device.unlockForConfiguration() }
-        try device.setTorchModeOn(level: enabled ? AVCaptureDevice.maxAvailableTorchLevel : 0)
+        if enabled { try device.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel) } else { device.torchMode = .off }
         isTorchEnabled = enabled
     }
 
     func switchCamera() throws {
-        guard let capturer, let current = capturer.captureSession.inputs
-            .compactMap({ ($0 as? AVCaptureDeviceInput)?.device }).first else { return }
+        guard let capturer, let current = activeCamera else { return }
         let position: AVCaptureDevice.Position = current.position == .front ? .back : .front
         guard let next = AVCaptureDevice.devices(for: .video).first(where: { $0.position == position }),
               let format = RTCCameraVideoCapturer.supportedFormats(for: next).last else {
@@ -164,7 +165,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         capturer.stopCapture { [weak self] in
             guard let self else { return }
             capturer.startCapture(with: next, format: format, fps: 24)
-            Task { @MainActor in self.status = position == .front ? "Фронтальная камера" : "Основная камера" }
+            Task { @MainActor in self.activeCamera = next; self.status = position == .front ? "Фронтальная камера" : "Основная камера" }
         }
     }
 
@@ -175,8 +176,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         case "1080p": dimensions = (1920, 1080, 30)
         default: dimensions = (1280, 720, 24)
         }
-        guard let capturer, let device = capturer.captureSession.inputs
-            .compactMap({ ($0 as? AVCaptureDeviceInput)?.device }).first else { return }
+        guard let capturer, let device = activeCamera else { return }
         let formats = RTCCameraVideoCapturer.supportedFormats(for: device)
         guard let format = formats.first(where: {
             let size = CMVideoFormatDescriptionGetDimensions($0.formatDescription)
@@ -198,6 +198,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         }
         capturer?.stopCapture()
         capturer = nil
+        activeCamera = nil
         cameraSource = nil
         peer?.close()
         peer = nil
@@ -257,6 +258,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         audioSender = peer.add(audio, streamIds: ["lumi-baby"])
         cameraSource = source
         self.capturer = capturer
+        activeCamera = device
         localVideoTrack = video
         audioTrack = audio
     }
