@@ -189,12 +189,16 @@ struct LumiRootView: View {
             }
             .aspectRatio(16/9, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 26))
-            .overlay(RoundedRectangle(cornerRadius: 26).stroke(.white.opacity(0.08)))
-            if role == .parent {
-                LumiPiPHostView(displayLayer: pipManager.displayLayer)
-                    .frame(width: 320, height: 180)
-                    .opacity(0.001)
-                    .allowsHitTesting(false)
+            .overlay {
+                ZStack(alignment: .topLeading) {
+                    RoundedRectangle(cornerRadius: 26).stroke(.white.opacity(0.08))
+                    if role == .parent {
+                        LumiPiPHostView(displayLayer: pipManager.displayLayer)
+                            .frame(width: 320, height: 180)
+                            .opacity(0.001)
+                            .allowsHitTesting(false)
+                    }
+                }
             }
         }
         .padding(14).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 30))
