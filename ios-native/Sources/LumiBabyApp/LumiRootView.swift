@@ -96,14 +96,14 @@ struct LumiRootView: View {
                             .font(.system(size: 15, weight: .semibold))
                             .frame(maxWidth: .infinity).padding(.vertical, 17)
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.borderedProminent)
                 } else {
                     Button { showingPairing = true } label: {
                         Label("Создать код подключения", systemImage: "qrcode")
                             .font(.system(size: 15, weight: .semibold))
                             .frame(maxWidth: .infinity).padding(.vertical, 17)
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.borderedProminent)
                 }
 
                 statusCard
@@ -221,7 +221,7 @@ struct LumiRootView: View {
             Button(role == .parent ? "Продолжить" : "Запустить камеру") {
                 showingPairing = false
             }
-            .buttonStyle(.glassProminent).frame(maxWidth: .infinity)
+            .buttonStyle(.borderedProminent).frame(maxWidth: .infinity)
             Spacer(minLength: 0)
         }
         .padding(24).padding(.top, 12)
