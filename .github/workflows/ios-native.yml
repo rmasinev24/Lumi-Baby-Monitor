@@ -1,5 +1,9 @@
 name: Native iOS checks and unsigned IPA
 
+concurrency:
+  group: lumi-ios-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ios-native-development]
