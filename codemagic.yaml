@@ -39,6 +39,3 @@ workflows:
           test -s Lumi-Baby-1.0.0-unsigned.ipa
     artifacts:
       - ios-native/Lumi-Baby-1.0.0-unsigned.ipa
-    publishing:
-      email:
-        recipients: []
