@@ -1,5 +1,6 @@
 import SwiftUI
 import WebRTC
+import LumiBabyCore
 
 private enum LumiTab: String, CaseIterable {
     case monitor = "Монитор"
@@ -88,7 +89,7 @@ struct LumiRootView: View {
                               systemImage: "qrcode")
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
                 }
                 Text("Для работы с PWA выберите в ней способ подключения «Через интернет / Cloudflare».")
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
@@ -285,7 +286,8 @@ struct LumiRootView: View {
                     ContentUnavailableView("Пока нет событий", systemImage: "waveform.path",
                                            description: Text("Здесь будет история подключений и состояния камеры."))
                 } else {
-                    ForEach(Array(events.enumerated()), id: \.offset) { _, event in
+                    ForEach(Array(events.enumerated()), id: \.offset) { item in
+                        let event = item.element
                         Label(event, systemImage: "circle.fill")
                             .font(.system(size: 12)).padding(14)
                             .frame(maxWidth: .infinity, alignment: .leading)
