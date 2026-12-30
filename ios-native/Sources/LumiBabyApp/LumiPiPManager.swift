@@ -1,5 +1,7 @@
 import AVKit
+import Combine
 import CoreMedia
+import UIKit
 import Foundation
 import WebRTC
 
@@ -146,5 +148,20 @@ extension LumiPiPManager: AVPictureInPictureSampleBufferPlaybackDelegate {
 
     func pictureInPictureControllerShouldProhibitBackgroundAudioPlayback(_ pictureInPictureController: AVPictureInPictureController) -> Bool {
         false
+    }
+}
+
+struct LumiPiPHostView: UIViewRepresentable {
+    let displayLayer: AVSampleBufferDisplayLayer
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.layer.addSublayer(displayLayer)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        displayLayer.frame = uiView.bounds
     }
 }
