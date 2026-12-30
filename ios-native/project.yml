@@ -8,21 +8,30 @@ settings:
   base:
     SWIFT_VERSION: "5.9"
     TARGETED_DEVICE_FAMILY: "1,2"
-    INFOPLIST_KEY_CFBundleDisplayName: "Lumi Baby"
-    INFOPLIST_KEY_NSCameraUsageDescription: "Lumi Baby использует камеру этого устройства в режиме детской камеры."
-    INFOPLIST_KEY_NSMicrophoneUsageDescription: "Lumi Baby использует микрофон для передачи звука и двусторонней связи."
-    INFOPLIST_KEY_UIBackgroundModes: "audio"
 targets:
+  LumiBabyCore:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Sources/LumiBabyCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rmasinev24.lumibaby.core
+        DEFINES_MODULE: YES
   LumiBaby:
     type: application
     platform: iOS
     sources:
-      - path: Sources/LumiBabyCore
       - path: Sources/LumiBabyApp
+    dependencies:
+      - target: LumiBabyCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rmasinev24.lumibaby
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "Lumi Baby"
+        INFOPLIST_KEY_NSCameraUsageDescription: "Lumi Baby использует камеру этого устройства в режиме детской камеры."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Lumi Baby использует микрофон для передачи звука и двусторонней связи."
+        INFOPLIST_KEY_UIBackgroundModes: "audio"
         GENERATE_INFOPLIST_FILE: YES
   LumiBabyCoreTests:
     type: bundle.unit-test
@@ -30,4 +39,4 @@ targets:
     sources:
       - path: Tests/LumiBabyCoreTests
     dependencies:
-      - target: LumiBaby
+      - target: LumiBabyCore
