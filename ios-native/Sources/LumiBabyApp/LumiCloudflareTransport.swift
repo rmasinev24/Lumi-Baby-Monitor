@@ -354,6 +354,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
                 guard role == .parent, let peer,
                       let offer = description(from: data["description"]) else { return }
                 try await setRemote(offer, peer: peer)
+                updateRemoteVideoTrack(from: peer)
                 await drainDirectCandidates()
                 let answer = try await makeAnswer(peer)
                 try await setLocal(answer, peer: peer)
