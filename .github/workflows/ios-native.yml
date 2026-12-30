@@ -1,0 +1,33 @@
+name: Native iOS checks
+
+on:
+  push:
+    branches: [ios-native-development]
+    paths:
+      - "ios-native/**"
+      - ".github/workflows/ios-native.yml"
+  pull_request:
+    paths:
+      - "ios-native/**"
+      - ".github/workflows/ios-native.yml"
+
+jobs:
+  swift-package-tests:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run core unit tests
+        run: swift test --package-path ios-native
+
+  xcode-project-build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        working-directory: ios-native
+        run: xcodegen generate
+      - name: Build for iOS Simulator
+        working-directory: ios-native
+        run: xcodebuild -project LumiBaby.xcodeproj -scheme LumiBaby -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
