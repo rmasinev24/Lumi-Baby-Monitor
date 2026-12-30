@@ -34,6 +34,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rmasinev24.lumibaby
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
         INFOPLIST_KEY_CFBundleDisplayName: "Lumi Baby"
         INFOPLIST_KEY_NSCameraUsageDescription: "Lumi Baby использует камеру этого устройства в режиме детской камеры."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Lumi Baby использует микрофон для передачи звука и двусторонней связи."
