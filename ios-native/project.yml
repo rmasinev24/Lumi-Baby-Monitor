@@ -39,7 +39,7 @@ targets:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Lumi Baby использует микрофон для передачи звука и двусторонней связи."
         GENERATE_INFOPLIST_FILE: YES
     info:
-      path: Sources/LumiBabyApp/Info.plist
+      path: Config/Info.plist
   LumiBabyCoreTests:
     type: bundle.unit-test
     platform: iOS
