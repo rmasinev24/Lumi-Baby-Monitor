@@ -403,27 +403,12 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     }
 
     private func waitForICE(_ peer: RTCPeerConnection) async throws {
-        if peer.iceGatheringState == .complete { return }
-        try await withCheckedThrowingContinuation { continuation in
-            let waiter = ICEGatheringWaiter(continuation: continuation)
-            ICEGatheringWaiterRegistry.shared.add(waiter, peer: peer)
+        for _ in 0..<200 {
+            if peer.iceGatheringState == .complete { return }
+            if manuallyStopped { throw LumiTransportError.stopped }
+            try await Task.sleep(for: .milliseconds(100))
         }
-    }
-}
-
-private final class ICEGatheringWaiter {
-    let continuation: CheckedContinuation<Void, Error>
-    init(continuation: CheckedContinuation<Void, Error>) { self.continuation = continuation }
-}
-
-private final class ICEGatheringWaiterRegistry {
-    static let shared = ICEGatheringWaiterRegistry()
-    private var waiters: [ObjectIdentifier: ICEGatheringWaiter] = [:]
-    func add(_ waiter: ICEGatheringWaiter, peer: RTCPeerConnection) {
-        waiters[ObjectIdentifier(peer)] = waiter
-    }
-    func finish(peer: RTCPeerConnection) {
-        waiters.removeValue(forKey: ObjectIdentifier(peer))?.continuation.resume()
+        throw LumiTransportError.server("Истекло время сбора ICE-кандидатов.")
     }
 }
 
@@ -443,9 +428,7 @@ extension LumiCloudflareTransport: RTCPeerConnectionDelegate {
             else if newState == .failed { self.status = "Ошибка ICE-соединения" }
         }
     }
-    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {
-        if newState == .complete { ICEGatheringWaiterRegistry.shared.finish(peer: peerConnection) }
-    }
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
