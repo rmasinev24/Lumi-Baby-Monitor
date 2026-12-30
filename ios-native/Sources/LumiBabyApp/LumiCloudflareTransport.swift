@@ -613,6 +613,19 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     }
 }
 
+extension LumiCloudflareTransport: RTCDataChannelDelegate {
+    nonisolated func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {
+        Task { @MainActor in
+            self.controlChannelReady = dataChannel.readyState == .open
+        }
+    }
+
+    nonisolated func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+        let data = buffer.data
+        Task { @MainActor in self.handleControlData(data) }
+    }
+}
+
 extension LumiCloudflareTransport: RTCPeerConnectionDelegate {
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
