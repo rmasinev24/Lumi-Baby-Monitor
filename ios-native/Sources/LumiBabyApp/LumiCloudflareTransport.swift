@@ -76,9 +76,12 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
                 guard await AVCaptureDevice.requestAccess(for: .video) else { throw LumiTransportError.cameraPermission }
             } else if camera != .authorized { throw LumiTransportError.cameraPermission }
         }
-        let mic = AVAudioApplication.shared.recordPermission
+        let mic = AVAudioSession.sharedInstance().recordPermission
         if mic == .undetermined {
-            guard await AVAudioApplication.requestRecordPermission() else { throw LumiTransportError.microphonePermission }
+            let granted = await withCheckedContinuation { continuation in
+                AVAudioSession.sharedInstance().requestRecordPermission { continuation.resume(returning: $0) }
+            }
+            guard granted else { throw LumiTransportError.microphonePermission }
         } else if mic != .granted { throw LumiTransportError.microphonePermission }
 
         try configureAudioSession()
@@ -100,7 +103,15 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         status = "Создаём защищённую комнату…"
         do {
             try await request("/api/room/create", code: code, body: ["role": "camera"])
-            try await publishAndSubscribe(code: code, role: .camera)
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    try await self.publishAndSubscribe(code: code, role: .camera)
+                    self.status = "Сопряжение выполнено."
+                } catch {
+                    self.status = "Ошибка медиасвязи: \(error.localizedDescription)"
+                }
+            }
             status = "Код готов. Ожидаем родительский монитор."
             expiryTask?.cancel()
             expiryTask = Task { [weak self] in
@@ -145,8 +156,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     }
 
     func setTorch(_ enabled: Bool) throws {
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
-              device.hasTorch else {
+        guard let device = activeCamera, device.hasTorch else {
             throw LumiTransportError.invalidResponse("Фонарик недоступен на выбранной камере.")
         }
         try device.lockForConfiguration()
@@ -322,7 +332,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     }
 
     private func request(_ path: String, code: String, body: [String: Any]) async throws -> [String: Any] {
-        var request = URLRequest(url: workerURL.appendingPathComponent(path))
+        var request = URLRequest(url: workerURL.appendingPathComponent(path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))))
         request.httpMethod = "POST"
         request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
