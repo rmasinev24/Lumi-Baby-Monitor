@@ -1,0 +1,44 @@
+workflows:
+  lumi-baby-unsigned-ipa:
+    name: Lumi Baby iOS — unsigned IPA
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+      vars:
+        PROJECT_PATH: ios-native/LumiBaby.xcodeproj
+        SCHEME: LumiBaby
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          brew install xcodegen
+      - name: Generate Xcode project
+        script: |
+          cd ios-native
+          xcodegen generate
+      - name: Build unsigned iOS app
+        script: |
+          xcodebuild \
+            -project "$PROJECT_PATH" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ios-native/build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package unsigned IPA for Feather
+        script: |
+          set -e
+          APP_PATH="ios-native/build/Build/Products/Release-iphoneos/LumiBaby.app"
+          test -d "$APP_PATH"
+          mkdir -p ios-native/Payload
+          rm -rf ios-native/Payload/LumiBaby.app
+          cp -R "$APP_PATH" ios-native/Payload/LumiBaby.app
+          cd ios-native
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload Lumi-Baby-1.0.0-unsigned.ipa
+          test -s Lumi-Baby-1.0.0-unsigned.ipa
+    artifacts:
+      - ios-native/Lumi-Baby-1.0.0-unsigned.ipa
+    publishing:
+      email:
+        recipients: []
