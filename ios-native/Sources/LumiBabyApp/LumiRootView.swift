@@ -19,6 +19,8 @@ struct LumiRootView: View {
     @StateObject private var transport = LumiCloudflareTransport()
     @State private var selectedTab: LumiTab = .monitor
     @State private var role: LumiRole = .parent
+    @State private var connectionMode: LumiConnectionMode = .direct
+    @State private var remoteTorch = false
     @State private var code = ""
     @State private var quality = "720p"
     @State private var errorMessage: String?
@@ -61,6 +63,7 @@ struct LumiRootView: View {
             VStack(alignment: .leading, spacing: 20) {
                 header
                 rolePicker
+                connectionPicker
                 videoPanel
                 if transport.isRunning {
                     activeControls
@@ -116,6 +119,15 @@ struct LumiRootView: View {
         Picker("Роль устройства", selection: $role) {
             Text("Родитель").tag(LumiRole.parent)
             Text("Детская камера").tag(LumiRole.camera)
+        }
+        .pickerStyle(.segmented)
+        .disabled(transport.isRunning || busy)
+    }
+
+    private var connectionPicker: some View {
+        Picker("Способ подключения", selection: $connectionMode) {
+            Text("Direct · Wi‑Fi").tag(LumiConnectionMode.direct)
+            Text("Cloudflare · Интернет").tag(LumiConnectionMode.cloudflare)
         }
         .pickerStyle(.segmented)
         .disabled(transport.isRunning || busy)
@@ -178,14 +190,29 @@ struct LumiRootView: View {
                     control("Разговор", symbol: "mic.fill", active: transport.isParentMicEnabled) {
                         transport.setParentMicrophone(!transport.isParentMicEnabled)
                     }
+                    if connectionMode == .direct && transport.controlChannelReady {
+                        control("Микрофон камеры", symbol: "mic.badge.plus", active: transport.isRemoteCameraMicEnabled) {
+                            transport.toggleRemoteCameraMic()
+                        }
+                        control("Сменить камеру", symbol: "camera.rotate", active: true) {
+                            transport.remoteSwitchCamera()
+                        }
+                        control("Фонарик", symbol: "flashlight.on.fill", active: remoteTorch) {
+                            remoteTorch.toggle()
+                            transport.remoteSetTorch(remoteTorch)
+                        }
+                    }
                 }
             }
-            if role == .camera {
+            if role == .camera || (role == .parent && connectionMode == .direct && transport.controlChannelReady) {
                 Picker("Качество видео", selection: $quality) {
                     Text("480p").tag("480p")
                     Text("720p").tag("720p")
                     Text("1080p").tag("1080p")
-                }.pickerStyle(.segmented).onChange(of: quality) { _, value in transport.setQuality(value) }
+                }.pickerStyle(.segmented).onChange(of: quality) { _, value in
+                    if role == .camera { transport.setQuality(value) }
+                    else { transport.remoteSetQuality(value) }
+                }
             }
         }
     }
@@ -238,7 +265,7 @@ struct LumiRootView: View {
                     Task {
                         busy = true
                         do {
-                            try await transport.connect(code: code)
+                            try await transport.connect(code: code, mode: connectionMode)
                             showPairSheet = false
                         } catch { errorMessage = error.localizedDescription }
                         busy = false
@@ -256,7 +283,7 @@ struct LumiRootView: View {
                 Button {
                     Task {
                         busy = true
-                        do { try await transport.createPairingCode() }
+                        do { try await transport.createPairingCode(mode: connectionMode) }
                         catch { errorMessage = error.localizedDescription }
                         busy = false
                     }
@@ -302,13 +329,15 @@ struct LumiRootView: View {
         Form {
             Section("Приложение") {
                 LabeledContent("Название", value: "Lumi Baby")
-                LabeledContent("Версия", value: "1.0.0 (первый кандидат)")
+                LabeledContent("Версия", value: "1.0.0")
                 LabeledContent("Минимальная iOS", value: "17.0")
             }
             Section("Подключение") {
-                LabeledContent("Транспорт", value: "Cloudflare Realtime")
+                LabeledContent("Транспорт", value: connectionMode.title)
                 LabeledContent("Код сопряжения", value: "8 символов · 5 минут")
-                Text("Для сопряжения с PWA включите в ней режим «Через интернет / Cloudflare».")
+                Text(connectionMode == .direct
+                    ? "Для прямого подключения оба устройства должны быть в одной Wi‑Fi сети. В PWA выберите Direct."
+                    : "Для подключения через интернет выберите Cloudflare в PWA на втором устройстве.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Приватность и безопасность") {
