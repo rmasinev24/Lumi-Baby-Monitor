@@ -21,6 +21,7 @@ struct LumiRootView: View {
     @State private var role: LumiRole = .parent
     @State private var connectionMode: LumiConnectionMode = .direct
     @State private var remoteTorch = false
+    @State private var remoteScreenDimmed = false
     @State private var code = ""
     @State private var quality = "720p"
     @State private var errorMessage: String?
@@ -43,6 +44,17 @@ struct LumiRootView: View {
                 case .events: eventsScreen
                 case .settings: settingsScreen
                 }
+            }
+            if transport.isScreenDimmed {
+                Color.black.ignoresSafeArea()
+                    .overlay {
+                        Text("Коснитесь экрана, чтобы включить")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.25))
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { transport.setScreenDimmed(false) }
+                    .transition(.opacity)
             }
         }
         .safeAreaInset(edge: .bottom) { tabBar }
@@ -194,6 +206,9 @@ struct LumiRootView: View {
                     control("Ночное видение", symbol: "moon.stars.fill", active: nightVision) {
                         nightVision.toggle()
                     }
+                    control("Затемнить экран", symbol: "moon.fill", active: transport.isScreenDimmed) {
+                        transport.setScreenDimmed(true)
+                    }
                 }
             } else {
                 HStack(spacing: 10) {
@@ -210,6 +225,10 @@ struct LumiRootView: View {
                         control("Фонарик", symbol: "flashlight.on.fill", active: remoteTorch) {
                             remoteTorch.toggle()
                             transport.remoteSetTorch(remoteTorch)
+                        }
+                        control("Затемнить", symbol: "moon.fill", active: remoteScreenDimmed) {
+                            remoteScreenDimmed.toggle()
+                            transport.remoteSetScreenDimmed(remoteScreenDimmed)
                         }
                     }
                 }
