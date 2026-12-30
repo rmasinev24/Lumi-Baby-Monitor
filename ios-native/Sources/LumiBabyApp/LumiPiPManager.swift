@@ -31,7 +31,7 @@ final class LumiPiPManager: NSObject, ObservableObject {
         controller = AVPictureInPictureController(contentSource: source)
         controller?.delegate = self
         controller?.canStartPictureInPictureAutomaticallyFromInline = true
-        possibleObservation = controller?.observe(\\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] controller, _ in
+        possibleObservation = controller?.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] controller, _ in
             Task { @MainActor in self?.isPossible = controller.isPictureInPicturePossible }
         }
     }
