@@ -22,6 +22,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rmasinev24.lumibaby.core
         DEFINES_MODULE: YES
+        GENERATE_INFOPLIST_FILE: YES
   LumiBaby:
     type: application
     platform: iOS
