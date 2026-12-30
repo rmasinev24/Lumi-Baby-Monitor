@@ -151,7 +151,11 @@ struct LumiRootView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 24).fill(Color(red: 0.10, green: 0.11, blue: 0.17))
                 if role == .camera, let track = transport.localVideoTrack {
-                    LumiVideoView(track: track).clipShape(RoundedRectangle(cornerRadius: 22))
+                    LumiVideoView(track: track)
+                        .saturation(nightVision ? 0.15 : 1)
+                        .brightness(nightVision ? 0.18 : 0)
+                        .contrast(nightVision ? 1.35 : 1)
+                        .clipShape(RoundedRectangle(cornerRadius: 22))
                 } else if role == .parent, let track = transport.remoteVideoTrack {
                     LumiVideoView(track: track).clipShape(RoundedRectangle(cornerRadius: 22))
                 } else {
@@ -186,6 +190,9 @@ struct LumiRootView: View {
                     }
                     control("Фонарик", symbol: "flashlight.on.fill", active: transport.isTorchEnabled) {
                         perform { try transport.setTorch(!transport.isTorchEnabled) }
+                    }
+                    control("Ночное видение", symbol: "moon.stars.fill", active: nightVision) {
+                        nightVision.toggle()
                     }
                 }
             } else {
