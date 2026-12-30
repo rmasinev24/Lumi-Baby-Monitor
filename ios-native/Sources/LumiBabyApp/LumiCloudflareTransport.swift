@@ -585,7 +585,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     private func updateRemoteVideoTrack(from peer: RTCPeerConnection) {
         if let track = peer.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first {
             remoteVideoTrack = track
-            remoteVideoTrackID = track.trackId
+            remoteVideoTrackID = String(ObjectIdentifier(track).hashValue)
         }
     }
 
@@ -656,7 +656,7 @@ extension LumiCloudflareTransport: RTCPeerConnectionDelegate {
         if let track = stream.videoTracks.first {
             Task { @MainActor in
                 self.remoteVideoTrack = track
-                self.remoteVideoTrackID = track.trackId
+                self.remoteVideoTrackID = String(ObjectIdentifier(track).hashValue)
             }
         }
     }
