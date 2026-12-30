@@ -8,6 +8,8 @@
     <string>Lumi Baby использует камеру этого устройства в режиме детской камеры.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Lumi Baby использует микрофон для передачи звука и двусторонней связи.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Lumi Baby использует локальную сеть для прямого подключения к детской камере по Wi‑Fi.</string>
     <key>UIBackgroundModes</key>
     <array>
         <string>audio</string>
