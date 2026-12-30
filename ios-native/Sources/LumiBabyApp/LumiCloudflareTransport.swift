@@ -333,8 +333,12 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     }
 
     private func handleDirectSignal(_ data: [String: Any]) async {
-        guard let pairingCode, (data["session"] as? String) == pairingCode,
-              let type = data["type"] as? String else { return }
+        guard let type = data["type"] as? String else { return }
+        if type == "signalling-error" {
+            status = data["message"] as? String ?? "Ошибка сигнализации."
+            return
+        }
+        guard let pairingCode, (data["session"] as? String) == pairingCode else { return }
         do {
             switch type {
             case "parent-join":
