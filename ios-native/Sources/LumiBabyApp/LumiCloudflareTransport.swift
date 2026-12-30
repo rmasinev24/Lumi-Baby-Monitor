@@ -277,7 +277,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         signalling = client
         status = "Подключаемся к серверу сигнализации…"
         do {
-            try await client.connect(channel: "lumi-room-\\(code)")
+            try await client.connect(channel: "lumi-room-\(code)")
             status = "Код готов. Ожидаем родительский монитор."
             expiryTask?.cancel()
             expiryTask = Task { [weak self] in
@@ -310,7 +310,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         signalling = client
         status = "Подключаемся к детской камере…"
         do {
-            try await client.connect(channel: "lumi-room-\\(code)")
+            try await client.connect(channel: "lumi-room-\(code)")
             try await client.publish(["type": "parent-join", "session": code])
             status = "Запрос отправлен. Ожидаем видеопоток…"
         } catch {
@@ -384,7 +384,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
                 break
             }
         } catch {
-            status = "Ошибка сопряжения: \\(error.localizedDescription)"
+            status = "Ошибка сопряжения: \(error.localizedDescription)"
         }
     }
 
