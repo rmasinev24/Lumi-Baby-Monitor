@@ -1,4 +1,4 @@
-name: Native iOS checks
+name: Native iOS checks and unsigned IPA
 
 on:
   push:
@@ -10,6 +10,7 @@ on:
     paths:
       - "ios-native/**"
       - ".github/workflows/ios-native.yml"
+  workflow_dispatch:
 
 jobs:
   swift-package-tests:
@@ -19,7 +20,7 @@ jobs:
       - name: Run core unit tests
         run: swift test --package-path ios-native
 
-  xcode-project-build:
+  build-unsigned-ipa:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +29,25 @@ jobs:
       - name: Generate Xcode project
         working-directory: ios-native
         run: xcodegen generate
-      - name: Build for iOS Simulator
+      - name: Build native iOS app
         working-directory: ios-native
-        run: xcodebuild -project LumiBaby.xcodeproj -scheme LumiBaby -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        run: |
+          xcodebuild -project LumiBaby.xcodeproj \
+            -scheme LumiBaby \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Package unsigned IPA
+        working-directory: ios-native
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/LumiBaby.app Payload/LumiBaby.app
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload LumiBaby-1.0.0-unsigned.ipa
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lumi-Baby-iOS-1.0.0-unsigned
+          path: ios-native/Lumi-Baby-1.0.0-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
