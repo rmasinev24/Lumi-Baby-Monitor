@@ -47,6 +47,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     @Published private(set) var isConnected = false
     @Published private(set) var pairingCode: String?
     @Published private(set) var remoteVideoTrack: RTCVideoTrack?
+    @Published private(set) var remoteVideoTrackID: String?
     @Published private(set) var localVideoTrack: RTCVideoTrack?
     @Published private(set) var isCameraMicEnabled = false
     @Published private(set) var isParentMicEnabled = false
@@ -263,6 +264,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
         audioSender = nil
         localVideoTrack = nil
         remoteVideoTrack = nil
+        remoteVideoTrackID = nil
         pairingCode = nil
         isRunning = false
         isConnected = false
@@ -583,6 +585,7 @@ final class LumiCloudflareTransport: NSObject, ObservableObject {
     private func updateRemoteVideoTrack(from peer: RTCPeerConnection) {
         if let track = peer.transceivers.compactMap({ $0.receiver.track as? RTCVideoTrack }).first {
             remoteVideoTrack = track
+            remoteVideoTrackID = track.trackId
         }
     }
 
@@ -651,7 +654,10 @@ extension LumiCloudflareTransport: RTCPeerConnectionDelegate {
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
         if let track = stream.videoTracks.first {
-            Task { @MainActor in self.remoteVideoTrack = track }
+            Task { @MainActor in
+                self.remoteVideoTrack = track
+                self.remoteVideoTrackID = track.trackId
+            }
         }
     }
     nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
